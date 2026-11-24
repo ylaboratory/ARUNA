@@ -65,9 +65,28 @@ aruna impute -i data/my_cohort/*.cov -o results/imputed/
 
 **Models.** On first use, `aruna impute` downloads the pretrained bundle (22 models and the hg38 CpG reference, ~300 MB) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the bundle ahead of time with `aruna download`.
 
-**Hardware.** A GPU is used automatically if one is available (`--device cpu|cuda|cuda:1` to choose). Upscaling 23 ENCODE RRBS samples genome-wide takes about 9 minutes on one A100 GPU, using about 6 GB of RAM. Each output file is about 260 MB.
-
 Run `aruna impute --help` for all options, including `--chromosomes` to restrict the run, `--seed` for reproducible slice sampling, and `--reference-panel` to supply extra support samples for cohorts smaller than 8.
+
+### Hardware and resource guidelines
+
+| Resource | Minimum | Scales with | Notes |
+|---|---|---|---|
+| RAM | 8 GB | ~5.5 GB + 0.03 GB per sample | 16 GB is enough for a few hundred samples. |
+| GPU | any CUDA GPU with 4 GB | ~3 GB per GPU, almost independent of cohort size | Optional, but CPU-only runs are ~13x slower. |
+| CPU threads | 4 | `--threads` (default: min(8, #cores)) | Used to read inputs, write outputs, and for inference on CPU. |
+| Disk | ~0.4 GB per sample | ~0.27 GB of output + ~0.11 GB of scratch per sample | Scratch goes to the output directory unless you pass `--tmp-dir`; it is deleted at the end of the run. |
+
+**Choosing devices.** By default ARUNA uses the first GPU, or the CPU if none is visible. Pass `--device cuda:1` to use another GPU, `--device cuda:0,cuda:1` or `--device all` to split chromosomes across several GPUs, or `--device cpu`. Results are identical whatever devices you use. If GPU memory is tight, lower `--batch-size` (default 1024).
+
+**Measured runtimes** (ENCODE RRBS samples, genome-wide, NVIDIA A100 40 GB, `--threads 8`):
+
+| Setup | 8 samples | 23 samples | 46 samples | Peak RAM |
+|---|---|---|---|---|
+| 1 GPU | 3 min | 8 min | 15 min | 5.6 / 6.0 / 6.7 GB |
+| 2 GPUs | – | 4.5 min | – | 5.9 GB |
+| CPU only, 16 threads (extrapolated from chr21) | – | ~3 h | – | – |
+
+Runtime grows linearly with the number of samples: about 20 seconds per sample per GPU.
 
 ## Repository Structure
 ```text
