@@ -11,16 +11,17 @@ Whole-genome bisulfite sequencing (WGBS) provides near-comprehensive, base-resol
 **ARUNA** is a self-supervised denoising convolutional autoencoder designed to *upscale sparse, sequencing-based methylomes to whole-genome resolution*. ARUNA operates on **methylation slices**: spatially stacked genomic windows that preserve local CpG correlation and cross-sample structure, allowing it to generalize across assays, donors, tissues, and datasets.
 
 This repository provides:
-1. Core ARUNA model and data-processing code.
-2. Precomputed example datasets (GTEx chr21 subset).
-3. Example notebooks for data preparation, inference, and training.
-4. A pretrained model checkpoint for demonstration.
+1. The `aruna` command-line tool: Bismark CpG coverage files in, genome-wide imputed bedGraphs out.
+2. Pretrained ARUNA models for every autosome (chr1–chr22, hg38), trained on GTEx WGBS.
+3. Core ARUNA model and data-processing code, with example notebooks for data preparation, inference, and training.
+4. Precomputed example datasets (GTEx chr21 subset).
 
 
 
 ## Quick Navigation
 
 - [Installation](#installation)
+- [Quick Start: Imputing Your Own Samples](#quick-start-imputing-your-own-samples)
 - [Repository Structure](#repository-structure)
 - [Data and Preprocessing](#data-and-preprocessing)
 - [Running the Examples](#running-the-examples)
@@ -44,26 +45,45 @@ cd ARUNA
 conda create -n aruna python=3.11
 conda activate aruna
 
-# Install dependencies:
-pip install -r requirements.txt
+# Install ARUNA and the `aruna` command:
+pip install -e .
 ```
 
->This repository is not intended to be installed as a published Python package as of now.
-All scripts and notebooks assume execution from the repository root.
+To rerun the paper notebooks, install the exact dependency versions used in the paper with `pip install -r requirements.txt`. The notebooks assume they are run from the repository root.
+
+## Quick Start: Imputing Your Own Samples
+
+```bash
+aruna impute -i data/my_cohort/*.cov -o results/imputed/
+```
+
+**Input.** One Bismark merged-CpG coverage file per sample, aligned to hg38. These are produced by `coverage2cytosine --merge_CpG --zero_based`; see `assets/` for the preprocessing pipeline. The six tab-separated columns are `chrom, start (0-based), end, methylation %, count methylated, count unmethylated`. Only chr1–chr22 are used; chrX/Y/M and unplaced scaffolds are ignored. Each sample is named after its file name up to the first `_`. To set names explicitly, pass `--input-list samples.tsv` with one `name<TAB>path` per line.
+
+**At least 8 samples per run.** ARUNA imputes each sample in the context of other samples. Every 128-CpG patch of a target sample is stacked with patches from 7 other samples of the same cohort into a *slice*. This is repeated 5 times, and the predictions are averaged. This is exactly how the ENCODE RRBS samples in the paper were upscaled. A consequence is that imputations depend somewhat on which samples are in the cohort, so impute samples you want to compare in the same run.
+
+**Output.** One `<sample>.aruna.bedGraph.gz` per sample covering every hg38 CpG on chr1–chr22, with columns `chrom, start (0-based), end, beta (0–1)`. Measured CpGs keep their measured value; all other CpGs get the ARUNA imputation.
+
+**Models.** On first use, `aruna impute` downloads the pretrained bundle (22 models and the hg38 CpG reference, ~300 MB) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the bundle ahead of time with `aruna download`.
+
+**Hardware.** A GPU is used automatically if one is available (`--device cpu|cuda|cuda:1` to choose). Upscaling 23 ENCODE RRBS samples genome-wide takes about TODO minutes on one A100.
+
+Run `aruna impute --help` for all options, including `--chromosomes` to restrict the run, `--seed` for reproducible slice sampling, and `--reference-panel` to supply extra support samples for cohorts smaller than 8.
 
 ## Repository Structure
 ```text
 ARUNA/
-├── aruna/                  # Core model and data-processing code
-├── checkpoints/            # Pretrained model checkpoints
+├── aruna/                  # Core model, data-processing code, and the `aruna` CLI
+├── checkpoints/            # Demonstration checkpoint used by the notebooks (chr21)
 ├── configs/                # Example configuration YAML files
 ├── data/
 │   ├── gtex_subset/        # Example GTEx WGBS input data (chr21 only)
 │   ├── metadata/           # Reference genome and RRBS metadata    
 ├── notebooks/              # Example notebooks 
-├── scripts/                # Inference helpers
+├── scripts/                # Notebook inference helpers; bundle builder for the pretrained models
+├── tests/                  # Tests for the `aruna` CLI (pytest)
 ├── results/                # Output storage
-└── requirements.txt
+├── pyproject.toml
+└── requirements.txt        # Exact versions used for the paper
 ```
 Large intermediate files and derived datasets are intentionally excluded from version control.
 

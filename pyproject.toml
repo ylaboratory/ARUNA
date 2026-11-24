@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aruna"
+dynamic = ["version"]
+description = "Slice-based self-supervised imputation to upscale sparse DNA methylomes (RRBS) to whole-genome resolution."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=1.5",
+    "torch>=2.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+# Extra packages for the paper notebooks (data prep, training, evaluation).
+paper = ["scipy", "scikit-learn", "tqdm", "matplotlib", "seaborn"]
+test = ["pytest"]
+
+[project.scripts]
+aruna = "aruna.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ylaboratory/ARUNA"
+
+[tool.setuptools]
+packages = ["aruna"]
+
+[tool.setuptools.dynamic]
+version = { attr = "aruna.__version__" }
