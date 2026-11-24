@@ -10,3 +10,6 @@ results/
 build/
 dist/
 *.egg-info/
+
+# Local copies of the pretrained checkpoints (distributed separately, not via git)
+models/

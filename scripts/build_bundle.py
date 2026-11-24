@@ -9,14 +9,18 @@ Bundle layout
 -------------
     <out_dir>/
         manifest.json      name, genome, chromosomes, sha256 of every file
-        config.yaml        model + data config shared by all chromosomes
+        config.yaml        architecture + inference settings shared by all chromosomes
         chr1.pth ... chr22.pth
         hg38_cpg.npz       one int64 array per chromosome: 0-based CpG starts
+        training_configs/  full training config per chromosome (provenance only)
+
+Each run dir must hold config.yaml and FoldAll.pth. Runs may differ in training
+settings, but must share the architecture and inference settings.
 
 Example
 -------
     python scripts/build_bundle.py \
-        --run-dirs /path/to/saved_models/ALL-GTEX-CHR*-LONG-* \
+        --run-dirs models/*/ \
         --cpg-reference /path/to/hg38_cpg_py0idx.parquet \
         --out-dir ~/.cache/aruna/aruna-hg38-gtex-v1
 """
@@ -33,8 +37,15 @@ import pandas as pd
 import yaml
 
 AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
-# Keys that legitimately differ between per-chromosome runs.
-PER_RUN_KEYS = {("data", "chrom"), ("model", "device"), ("name",), ("notes",)}
+# Config keys that determine the network and how inference is run. These must be
+# identical across chromosomes; training-only keys (learning rate, epochs, split,
+# early stopping, ...) may differ and are kept per chromosome for provenance.
+INFERENCE_KEYS = {
+    "model": ["arch", "posn_embed", "stem_dict", "kernel_sizes", "out_channels", "strides",
+              "activation", "last_activation", "enc_last_activation", "stem_activation",
+              "use_bnorm", "stem_bnorm"],
+    "data": ["kind", "num_cpgs", "feat_type", "nan_sub", "apply_noise", "sps", "test_spp"],
+}
 
 
 class _RunConfigLoader(yaml.SafeLoader):
@@ -61,12 +72,8 @@ def sha256sum(path, chunk=1 << 20):
 
 
 def shared_config(cfg):
-    """Drop per-run keys so configs from different chromosomes can be compared."""
-    out = {"data": dict(cfg["data"]), "model": dict(cfg["model"])}
-    for path in PER_RUN_KEYS:
-        if len(path) == 2:
-            out[path[0]].pop(path[1], None)
-    return out
+    """The inference-relevant subset of a run config."""
+    return {sec: {k: cfg[sec].get(k) for k in keys} for sec, keys in INFERENCE_KEYS.items()}
 
 
 def main():
@@ -98,6 +105,7 @@ def main():
         raise ValueError(f"Missing run dirs for: {missing}")
 
     ref_cfg = None
+    (out / "training_configs").mkdir(exist_ok=True)
     for chrom in AUTOSOMES:
         cfg = load_run_config(runs[chrom] / "config.yaml")
         if cfg["data"]["chrom"] != chrom:
@@ -105,11 +113,13 @@ def main():
         if ref_cfg is None:
             ref_cfg = shared_config(cfg)
         elif shared_config(cfg) != ref_cfg:
-            raise ValueError(f"Config for {chrom} differs from chr1; refusing to share one config.")
+            raise ValueError(f"Architecture/inference settings for {chrom} differ from chr1.")
         shutil.copyfile(runs[chrom] / "FoldAll.pth", out / f"{chrom}.pth")
-        print(f"{chrom}: {runs[chrom].name}")
+        # full training config, kept for provenance only
+        with open(out / "training_configs" / f"{chrom}.yaml", "w") as f:
+            yaml.safe_dump(cfg, f, sort_keys=False)
+        print(f"{chrom}: {runs[chrom].name}  (split={cfg.get('exp', {}).get('split')})")
 
-    ref_cfg["model"]["device"] = "cpu"  # chosen at runtime by the CLI
     with open(out / "config.yaml", "w") as f:
         yaml.safe_dump(ref_cfg, f, sort_keys=False)
 
@@ -125,12 +135,15 @@ def main():
     np.savez_compressed(out / "hg38_cpg.npz", **arrays)
 
     # ---- manifest ----
-    files = ["config.yaml", "hg38_cpg.npz"] + [f"{c}.pth" for c in AUTOSOMES]
+    files = (["config.yaml", "hg38_cpg.npz"] + [f"{c}.pth" for c in AUTOSOMES]
+             + [f"training_configs/{c}.yaml" for c in AUTOSOMES])
     manifest = {
         "name": args.name,
         "genome": "hg38",
         "chromosomes": AUTOSOMES,
         "training_runs": {c: runs[c].name for c in AUTOSOMES},
+        "training_splits": {c: load_run_config(runs[c] / "config.yaml").get("exp", {}).get("split")
+                            for c in AUTOSOMES},
         "files": {name: sha256sum(out / name) for name in files},
     }
     with open(out / "manifest.json", "w") as f:

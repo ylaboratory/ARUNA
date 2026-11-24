@@ -32,8 +32,9 @@ def _impute(args):
         device=args.device,
         batch_size=args.batch_size,
         seed=args.seed,
-        workers=args.workers,
+        threads=args.threads,
         compress=not args.no_compress,
+        tmp_dir=args.tmp_dir,
     )
 
 
@@ -70,10 +71,17 @@ def build_parser():
                      help="Extra samples used only as slice support when the cohort has fewer than 8 samples.")
     imp.add_argument("--model-dir", help="Local bundle directory (default: download to $ARUNA_HOME).")
     imp.add_argument("--chromosomes", nargs="+", metavar="CHR", help="Subset of chr1-chr22 (default: all).")
-    imp.add_argument("--device", default="auto", help="auto (default), cpu, cuda, cuda:1, ...")
-    imp.add_argument("--batch-size", type=int, default=1024, help="Patches per forward pass (default 1024).")
+    imp.add_argument("--device", default="auto",
+                     help="auto (first GPU, else CPU; default), cpu, cuda:1, a list such as "
+                          "cuda:0,cuda:1, or 'all' for every visible GPU. With several GPUs, "
+                          "chromosomes are split across them; results are identical.")
+    imp.add_argument("--threads", type=int, default=None,
+                     help="CPU threads for reading/writing files and, on CPU, inference "
+                          "(default: min(8, #cores)).")
+    imp.add_argument("--tmp-dir", help="Scratch location (default: the output dir); needs ~0.4 GB per sample.")
+    imp.add_argument("--batch-size", type=int, default=1024,
+                     help="Patches per forward pass (default 1024); lower it if GPU memory is short.")
     imp.add_argument("--seed", type=int, default=0, help="Seed for slice sampling (default 0).")
-    imp.add_argument("--workers", type=int, default=4, help="Processes for reading inputs (default 4).")
     imp.add_argument("--no-download", action="store_true", help="Fail instead of downloading the bundle.")
     imp.add_argument("--no-compress", action="store_true", help="Write plain .bedGraph instead of .bedGraph.gz.")
     imp.set_defaults(func=_impute)

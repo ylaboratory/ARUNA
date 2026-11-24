@@ -21,7 +21,7 @@ from aruna.impute import (draw_support, impute_chromosome, patch_positions,
 from aruna.io import (format_bedgraph, bedgraph_prefixes, read_bismark_cov,
                       read_input_list, sample_name_from_path)
 from aruna.models import DCAE_MSLICE
-from aruna.pipeline import run_cohort
+from aruna.pipeline import resolve_devices, run_cohort, split_chromosomes
 
 MODEL_CFG = {
     "arch": "dcae", "posn_embed": "type1_concat", "stem_dict": None,
@@ -159,8 +159,17 @@ def test_end_to_end(tmp_path):
         _write_cov(p, positions, rng, chr_prefix=(i % 2 == 0))
         samples.append((f"S{i}", str(p)))
 
-    outs = run_cohort(samples, tmp_path / "out", bundle, device="cpu", workers=1)
+    outs = run_cohort(samples, tmp_path / "out", bundle, device="cpu", threads=2)
     assert len(outs) == 8
+    assert not list((tmp_path / "out").glob(".aruna_tmp_*"))  # scratch cleaned up
+
+    # Per-chromosome seeding: running chromosomes separately (as different GPUs
+    # would) gives exactly the same output as one combined run.
+    for chrom in chroms:
+        run_cohort(samples, tmp_path / chrom, bundle, device="cpu", threads=1, chromosomes=[chrom])
+    for (name, _), out in zip(samples, outs):
+        split = "".join(gzip.open(tmp_path / c / out.name, "rt").read() for c in chroms)
+        assert gzip.open(out, "rt").read() == split
     for (name, cov), out in zip(samples, outs):
         df = pd.read_csv(out, sep="\t", header=None, names=["chrom", "start", "end", "beta"])
         assert list(df["chrom"].unique()) == chroms
@@ -170,6 +179,19 @@ def test_end_to_end(tmp_path):
         measured = np.concatenate([obs[c] for c in chroms])
         m = ~np.isnan(measured)
         np.testing.assert_allclose(df["beta"].to_numpy()[m], measured[m], atol=5e-5)
+
+
+def test_device_parsing_and_split():
+    assert resolve_devices("cpu") == ["cpu"]
+    with pytest.raises(ValueError):
+        resolve_devices("tpu")
+    with pytest.raises(ValueError):
+        resolve_devices("cuda:999")
+    sizes = {"chr1": 10, "chr2": 9, "chr3": 5, "chr4": 4}
+    groups = split_chromosomes(list(sizes), sizes, 2)
+    assert sorted(sum(groups, [])) == sorted(sizes)
+    assert sorted(sum(sizes[c] for c in g) for g in groups) == [14, 14]
+    assert split_chromosomes(["chr1"], sizes, 4) == [["chr1"]]
 
 
 def test_rejects_one_based_input(tmp_path):

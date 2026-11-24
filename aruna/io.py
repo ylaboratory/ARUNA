@@ -19,7 +19,6 @@ Measured CpGs keep their measured beta; all other CpGs get the ARUNA imputation.
 
 import gzip
 import logging
-import os
 from pathlib import Path
 
 import numpy as np
@@ -130,24 +129,15 @@ def format_bedgraph(prefixes, values):
     return "".join((prefixes + _BETA_STRINGS[idx]).tolist())
 
 
-class BedGraphWriter:
-    """Streams per-chromosome blocks to ``<path>.part`` and renames on close()."""
-
-    def __init__(self, path, compresslevel=3):
-        self.path = Path(path)
-        self.tmp = self.path.with_name(self.path.name + ".part")
-        if self.path.suffix == ".gz":
-            self.fh = gzip.open(self.tmp, "wt", compresslevel=compresslevel)
-        else:
-            self.fh = open(self.tmp, "w")
-
-    def write_block(self, text):
-        self.fh.write(text)
-
-    def close(self):
-        self.fh.close()
-        os.replace(self.tmp, self.path)
-
-    def abort(self):
-        self.fh.close()
-        self.tmp.unlink(missing_ok=True)
+def write_bedgraph_chunk(path, prefixes, values, rows_per_block=1 << 17, compresslevel=3):
+    """
+    Write one sample/chromosome block as bedGraph text, gzip-compressed if
+    ``path`` ends in .gz. Formatting is done in blocks of ``rows_per_block``
+    rows to keep per-thread memory small.
+    """
+    path = Path(path)
+    opener = (lambda p: gzip.open(p, "wt", compresslevel=compresslevel)) if path.suffix == ".gz" \
+        else (lambda p: open(p, "w"))
+    with opener(path) as fh:
+        for b0 in range(0, len(values), rows_per_block):
+            fh.write(format_bedgraph(prefixes[b0:b0 + rows_per_block], values[b0:b0 + rows_per_block]))

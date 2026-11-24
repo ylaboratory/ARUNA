@@ -75,6 +75,7 @@ def download_bundle(name=DEFAULT_BUNDLE, dest=None):
         if _sha256(part) != expected:
             part.unlink()
             raise RuntimeError(f"Checksum mismatch for {fname}; download aborted.")
+        target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(part, target)
     shutil.move(manifest_tmp, dest / "manifest.json")  # written last: marks bundle complete
     return dest
