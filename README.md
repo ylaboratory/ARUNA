@@ -65,7 +65,7 @@ aruna impute -i data/my_cohort/*.cov -o results/imputed/
 
 **Output.** One `<sample>.aruna.bedGraph.gz` per sample covering every hg38 CpG on chr1–chr22, with columns `chrom, start (0-based), end, beta (0–1)`. Measured CpGs keep their measured value; all other CpGs get the ARUNA imputation.
 
-**Models.** On first use, `aruna impute` downloads the 22 pretrained models from [huggingface.co/ylab/ARUNA](https://huggingface.co/ylab/ARUNA) and the reference panel from [huggingface.co/datasets/ylab/encode_preprocessed](https://huggingface.co/datasets/ylab/encode_preprocessed) (~420 MB in total, checksum-verified) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the files ahead of time with `aruna download`. The hg38 CpG reference and model configuration ship with the package (`aruna/resources/`).
+**Models.** On first use, `aruna impute` downloads the 22 pretrained models and the hg38 CpG reference from [huggingface.co/ylab/ARUNA](https://huggingface.co/ylab/ARUNA) and the reference panel from [huggingface.co/datasets/ylab/encode_preprocessed](https://huggingface.co/datasets/ylab/encode_preprocessed) (~420 MB in total, checksum-verified) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the files ahead of time with `aruna download`. The model configuration and file checksums ship with the package (`aruna/resources/`).
 
 Run `aruna impute --help` for all options, including `--chromosomes` to restrict the run, and `--seed` for reproducible slice sampling.
 

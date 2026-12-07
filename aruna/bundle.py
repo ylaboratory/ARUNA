@@ -4,17 +4,16 @@ Locate, download, verify and load the ARUNA pretrained bundle.
 The bundle has two parts:
 
 * Resources shipped inside the package (``aruna/resources/``): the shared model
-  config (``config.yaml``), the hg38 CpG reference (``hg38_cpg.npz``) and
-  ``manifest.json``, which lists the downloadable files, where they are
-  hosted and their sha256 checksums.
+  config (``config.yaml``) and ``manifest.json``, which lists the downloadable
+  files, where they are hosted and their sha256 checksums.
 * Downloadable files, hosted on HuggingFace: one checkpoint per autosome
-  (``chr1.pth`` ... ``chr22.pth``, model repo ylab/ARUNA) and the reference
-  panel (``panel.npz``, dataset repo ylab/encode_preprocessed). They are
+  (``chr1.pth`` ... ``chr22.pth``) and the hg38 CpG reference
+  (``hg38_cpg.npz``) in model repo ylab/ARUNA, and the reference panel
+  (``panel.npz``) in dataset repo ylab/encode_preprocessed. They are
   cached in ``$ARUNA_HOME/<bundle name>`` (``~/.cache/aruna/...``) on first
   use; ``--model-dir`` points at a local copy instead.
 
-A directory that holds its own manifest.json (with config.yaml and
-hg38_cpg.npz) is treated as a self-contained bundle; the tests use this.
+A directory that holds its own manifest.json and config.yaml is treated as a self-contained bundle; the tests use this.
 See scripts/build_bundle.py for how bundles are made.
 """
 
@@ -103,8 +102,7 @@ class Bundle:
                                     "Run `aruna download` or pass --model-dir.")
         with open(res / "config.yaml") as f:
             self.config = yaml.safe_load(f)
-        self._cpg = np.load(res / "hg38_cpg.npz")
-        self._cpg_delta = self.manifest.get("cpg_encoding") == "delta"
+        self._cpg = np.load(self.path / "hg38_cpg.npz")
         panel_path = self.path / "panel.npz"
         self._panel = np.load(panel_path) if panel_path.is_file() else None
 
@@ -121,8 +119,7 @@ class Bundle:
     @lru_cache(maxsize=None)
     def cpg_positions(self, chrom):
         """Sorted 0-based starts of all hg38 CpGs on ``chrom`` (int64)."""
-        arr = self._cpg[chrom]
-        return np.cumsum(arr, dtype=np.int64) if self._cpg_delta else arr.astype(np.int64)
+        return self._cpg[chrom].astype(np.int64)
 
     @property
     def panel_samples(self):

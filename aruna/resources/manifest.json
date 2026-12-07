@@ -25,7 +25,6 @@
     "chr21",
     "chr22"
   ],
-  "cpg_encoding": "delta",
   "panel_samples": [
     "ENCFF000LUN",
     "ENCFF000LUP",
@@ -56,6 +55,10 @@
     "dataset": "https://huggingface.co/datasets/ylab/encode_preprocessed/resolve/main"
   },
   "files": {
+    "hg38_cpg.npz": {
+      "source": "model",
+      "sha256": "d5d01516a5e2049d5a4e24675c9b2b74010821f0a4ad40f86bdc13518fd0f05c"
+    },
     "chr1.pth": {
       "source": "model",
       "sha256": "75b333f68365000c407b4d83bafa4d05b40d5e3a2ff0117978c43b3776a1501c"

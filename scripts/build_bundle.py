@@ -7,13 +7,14 @@ Outputs
 -------
     <resources_dir>/       (default aruna/resources/, committed to the repository)
         config.yaml        architecture + inference settings shared by all chromosomes
-        hg38_cpg.npz       per chromosome, the 0-based CpG starts as uint32 gaps
-                           (positions = cumsum); this keeps the file small for git
         manifest.json      chromosomes, panel samples, and for every file to download:
                            its sha256 and which host it comes from
 
     <out_dir>/             (uploaded to HuggingFace; also a ready-to-use local cache)
         chr1.pth ... chr22.pth   -> model repo ylab/ARUNA
+        hg38_cpg.npz             -> model repo ylab/ARUNA
+                           one int64 array per chromosome (chr1 ... chr22):
+                           sorted 0-based starts of every hg38 CpG
         panel.npz                -> dataset repo ylab/encode_preprocessed
                            reference panel (--panel): measured CpGs of the support
                            samples used for cohorts smaller than 8, stored sparsely
@@ -111,7 +112,7 @@ def main():
     res.mkdir(parents=True, exist_ok=True)
     # Older builds kept everything in one directory; a stale manifest there would
     # make it look like a self-contained bundle.
-    for stale in ["manifest.json", "config.yaml", "hg38_cpg.npz"]:
+    for stale in ["manifest.json", "config.yaml"]:
         if (out / stale).exists() and out != res:
             (out / stale).unlink()
 
@@ -155,8 +156,9 @@ def main():
         if starts.size == 0 or np.any(np.diff(starts) <= 0):
             raise ValueError(f"CpG starts for {chrom} are empty or not strictly increasing.")
         arrays[chrom] = starts
-    np.savez_compressed(res / "hg38_cpg.npz",
-                        **{c: np.diff(a, prepend=0).astype(np.uint32) for c, a in arrays.items()})
+    np.savez_compressed(out / "hg38_cpg.npz", **arrays)
+    if (res / "hg38_cpg.npz").exists() and out != res:  # older builds kept it in the package
+        (res / "hg38_cpg.npz").unlink()
 
     # ---- reference panel ----
     panel_names = []
@@ -177,14 +179,13 @@ def main():
         (out / "panel.npz").unlink()
 
     # ---- manifest ----
-    files = {f"{c}.pth": "model" for c in AUTOSOMES}
+    files = {"hg38_cpg.npz": "model", **{f"{c}.pth": "model" for c in AUTOSOMES}}
     if panel_names:
         files["panel.npz"] = "dataset"
     manifest = {
         "name": args.name,
         "genome": "hg38",
         "chromosomes": AUTOSOMES,
-        "cpg_encoding": "delta",
         "panel_samples": panel_names,
         "sources": SOURCES,
         "files": {f: {"source": src, "sha256": sha256sum(out / f)} for f, src in files.items()},
