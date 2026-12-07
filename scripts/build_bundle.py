@@ -15,10 +15,10 @@ Bundle layout
         panel.npz          reference panel (optional, --panel): measured CpGs of the
                            support samples used for cohorts smaller than 8, stored
                            sparsely per chromosome as <chrom>_ptr / _idx / _val
-        training_configs/  full training config per chromosome (provenance only)
 
 Each run dir must hold config.yaml and FoldAll.pth. Runs may differ in training
-settings, but must share the architecture and inference settings.
+settings, but must share the architecture and inference settings. Training-only
+settings are not shipped; the manifest records each chromosome's training run name.
 
 Example
 -------
@@ -47,7 +47,7 @@ from aruna.io import read_bismark_cov, sample_name_from_path
 AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
 # Config keys that determine the network and how inference is run. These must be
 # identical across chromosomes; training-only keys (learning rate, epochs, split,
-# early stopping, ...) may differ and are kept per chromosome for provenance.
+# early stopping, ...) may differ and are not shipped.
 INFERENCE_KEYS = {
     "model": ["arch", "posn_embed", "stem_dict", "kernel_sizes", "out_channels", "strides",
               "activation", "last_activation", "enc_last_activation", "stem_activation",
@@ -115,7 +115,8 @@ def main():
         raise ValueError(f"Missing run dirs for: {missing}")
 
     ref_cfg = None
-    (out / "training_configs").mkdir(exist_ok=True)
+    if (out / "training_configs").is_dir():  # left over from older bundle builds
+        shutil.rmtree(out / "training_configs")
     for chrom in AUTOSOMES:
         cfg = load_run_config(runs[chrom] / "config.yaml")
         if cfg["data"]["chrom"] != chrom:
@@ -125,9 +126,6 @@ def main():
         elif shared_config(cfg) != ref_cfg:
             raise ValueError(f"Architecture/inference settings for {chrom} differ from chr1.")
         shutil.copyfile(runs[chrom] / "FoldAll.pth", out / f"{chrom}.pth")
-        # full training config, kept for provenance only
-        with open(out / "training_configs" / f"{chrom}.yaml", "w") as f:
-            yaml.safe_dump(cfg, f, sort_keys=False)
         print(f"{chrom}: {runs[chrom].name}  (split={cfg.get('exp', {}).get('split')})")
 
     with open(out / "config.yaml", "w") as f:
@@ -164,8 +162,7 @@ def main():
 
     # ---- manifest ----
     files = (["config.yaml", "hg38_cpg.npz"] + (["panel.npz"] if panel_names else [])
-             + [f"{c}.pth" for c in AUTOSOMES]
-             + [f"training_configs/{c}.yaml" for c in AUTOSOMES])
+             + [f"{c}.pth" for c in AUTOSOMES])
     manifest = {
         "name": args.name,
         "genome": "hg38",
