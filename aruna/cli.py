@@ -41,7 +41,7 @@ def _impute(args):
 def _download(args):
     from aruna.bundle import DEFAULT_BUNDLE, cache_root, download_bundle, Bundle
 
-    dest = download_bundle(args.dest or cache_root() / DEFAULT_BUNDLE)
+    dest = download_bundle(args.dest or cache_root() / DEFAULT_BUNDLE, on_demand=args.panel)
     Bundle(dest).verify()
     print(dest)
 
@@ -88,8 +88,11 @@ def build_parser():
     imp.add_argument("--no-compress", action="store_true", help="Write plain .bedGraph instead of .bedGraph.gz.")
     imp.set_defaults(func=_impute)
 
-    dl = sub.add_parser("download", help="Download the pretrained models and reference panel (~420 MB).")
+    dl = sub.add_parser("download", help="Download the pretrained models and hg38 CpG reference (~320 MB).")
     dl.add_argument("--dest", help="Target directory (default: $ARUNA_HOME/<bundle>).")
+    dl.add_argument("--panel", action="store_true",
+                    help="Also download the ENCODE reference panel (121 MB), needed only for cohorts "
+                         "smaller than 8; otherwise it is fetched automatically when first needed.")
     dl.set_defaults(func=_download)
     return p
 

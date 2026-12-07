@@ -188,7 +188,9 @@ def main():
         "chromosomes": AUTOSOMES,
         "panel_samples": panel_names,
         "sources": SOURCES,
-        "files": {f: {"source": src, "sha256": sha256sum(out / f)} for f, src in files.items()},
+        "files": {f: {"source": src, "sha256": sha256sum(out / f),
+                      **({"on_demand": True} if f == "panel.npz" else {})}
+                  for f, src in files.items()},
     }
     with open(res / "manifest.json", "w") as f:
         json.dump(manifest, f, indent=2)

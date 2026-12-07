@@ -22,6 +22,7 @@ This repository provides:
 
 - [Installation](#installation)
 - [Quick Start: Imputing Your Own Samples](#quick-start-imputing-your-own-samples)
+- [Pretrained models and data](#pretrained-models-and-data)
 - [Repository Structure](#repository-structure)
 - [Data and Preprocessing](#data-and-preprocessing)
 - [Running the Examples](#running-the-examples)
@@ -61,13 +62,27 @@ aruna impute -i data/my_cohort/*.cov -o results/imputed/
 
 **Cohorts.** ARUNA imputes each sample in the context of other samples. Every 128-CpG patch of a target sample is stacked with patches from 7 other samples of the same cohort into a *slice*. This is repeated 5 times, and the predictions are averaged. This is exactly how the ENCODE RRBS samples in the paper were upscaled. A consequence is that imputations depend somewhat on which samples are in the cohort, so impute samples you want to compare in the same run.
 
-**Fewer than 8 samples.** Slices are then completed with a reference panel shipped with the models: the 23 ENCODE RRBS primary-tissue samples from the paper. Every slice uses all of your other samples plus randomly chosen panel samples. Panel samples only provide context; no output is written for them. To use your own panel instead, pass `--reference-panel` with their coverage files. With 8 or more samples, the panel is not used.
+**Fewer than 8 samples.** Slices are then completed with a reference panel shipped with the models: the 23 ENCODE RRBS primary-tissue samples from the paper. Every slice uses all of your other samples plus randomly chosen panel samples. Panel samples only provide context; no output is written for them. The panel is downloaded the first time a run needs it. To use your own panel instead, pass `--reference-panel` with their coverage files. With 8 or more samples, the panel is not used.
 
 **Output.** One `<sample>.aruna.bedGraph.gz` per sample covering every hg38 CpG on chr1–chr22, with columns `chrom, start (0-based), end, beta (0–1)`. Measured CpGs keep their measured value; all other CpGs get the ARUNA imputation.
 
-**Models.** On first use, `aruna impute` downloads the 22 pretrained models and the hg38 CpG reference from [huggingface.co/ylab/ARUNA](https://huggingface.co/ylab/ARUNA) and the reference panel from [huggingface.co/datasets/ylab/encode_preprocessed](https://huggingface.co/datasets/ylab/encode_preprocessed) (~420 MB in total, checksum-verified) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the files ahead of time with `aruna download`. The model configuration and file checksums ship with the package (`aruna/resources/`).
+**Models.** Downloaded automatically on first use; see [Pretrained models and data](#pretrained-models-and-data).
 
 Run `aruna impute --help` for all options, including `--chromosomes` to restrict the run, and `--seed` for reproducible slice sampling.
+
+### Pretrained models and data
+
+The pretrained files are hosted on HuggingFace. `aruna impute` downloads them on first use into `~/.cache/aruna/aruna-hg38-gtex-v1/` (set `ARUNA_HOME` to change the location), checks their sha256 checksums, and reuses them afterwards.
+
+| File | HuggingFace repository | Size | Downloaded |
+|---|---|---|---|
+| `chr1.pth` … `chr22.pth`: one pretrained model per autosome | [ylab/ARUNA](https://huggingface.co/ylab/ARUNA) | 262 MB in total | on first use |
+| `hg38_cpg.npz`: 0-based start of every hg38 CpG on chr1–chr22 (27.9 M) | [ylab/ARUNA](https://huggingface.co/ylab/ARUNA) | 54 MB | on first use |
+| `panel.npz`: reference panel of 23 ENCODE RRBS primary-tissue samples | [ylab/encode_preprocessed](https://huggingface.co/datasets/ylab/encode_preprocessed) | 121 MB | only when a cohort has fewer than 8 samples |
+
+In total, 316 MB, or 437 MB with the panel. The model configuration and checksums ship with the package (`aruna/resources/`).
+
+On machines without internet access, run `aruna download` (add `--panel` for the reference panel) on a connected machine and copy the folder over, then pass it with `--model-dir`, or place it in `$ARUNA_HOME`.
 
 ### Hardware and resource guidelines
 
@@ -76,7 +91,7 @@ Run `aruna impute --help` for all options, including `--chromosomes` to restrict
 | RAM | 8 GB | ~5.5 GB + 0.03 GB per sample | 16 GB is enough for a few hundred samples. |
 | GPU | any CUDA GPU with 4 GB | ~3 GB per GPU, almost independent of cohort size | Optional, but CPU-only runs are ~13x slower. |
 | CPU threads | 4 | `--threads` (default: min(8, #cores)) | Used to read inputs, write outputs, and for inference on CPU. |
-| Disk | ~0.4 GB per sample | ~0.27 GB of output + ~0.11 GB of scratch per sample | Scratch goes to the output directory unless you pass `--tmp-dir`; it is deleted at the end of the run. |
+| Disk | 316 MB for the models (437 MB with the panel), plus ~0.4 GB per sample | ~0.27 GB of output + ~0.11 GB of scratch per sample | Scratch goes to the output directory unless you pass `--tmp-dir`; it is deleted at the end of the run. |
 
 **Choosing devices.** By default ARUNA uses the first GPU, or the CPU if none is visible. Pass `--device cuda:1` to use another GPU, `--device cuda:0,cuda:1` or `--device all` to split chromosomes across several GPUs, or `--device cpu`. Results are identical whatever devices you use. If GPU memory is tight, lower `--batch-size` (default 1024).
 
@@ -205,4 +220,7 @@ Note: Training is computationally intensive and was performed on GPU hardware fo
 - Exact Python dependencies are specified in requirements.txt.
 
 ## Citation
-Coming Soon
+
+If you use ARUNA, please cite:
+
+Singh, J., Lee, W. H., Yu, G., & Yao, V. (2026). ARUNA: Slice-based self-supervised imputation for upscaling DNA methylation sequencing assays. *bioRxiv*, 2026-01.

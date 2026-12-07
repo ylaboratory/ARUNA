@@ -18,6 +18,7 @@ Measured CpGs keep their measured beta; all other CpGs get the ARUNA imputation.
 """
 
 import gzip
+import io
 import logging
 from pathlib import Path
 
@@ -136,8 +137,9 @@ def write_bedgraph_chunk(path, prefixes, values, rows_per_block=1 << 17, compres
     rows to keep per-thread memory small.
     """
     path = Path(path)
-    opener = (lambda p: gzip.open(p, "wt", compresslevel=compresslevel)) if path.suffix == ".gz" \
-        else (lambda p: open(p, "w"))
+    # mtime=0: no timestamp in the gzip header, so identical runs give identical files
+    opener = (lambda p: io.TextIOWrapper(gzip.GzipFile(p, "wb", compresslevel=compresslevel, mtime=0))) \
+        if path.suffix == ".gz" else (lambda p: open(p, "w"))
     with opener(path) as fh:
         for b0 in range(0, len(values), rows_per_block):
             fh.write(format_bedgraph(prefixes[b0:b0 + rows_per_block], values[b0:b0 + rows_per_block]))

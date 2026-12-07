@@ -236,3 +236,18 @@ def test_small_cohort_uses_bundled_panel(tmp_path):
     run_cohort(samples[:1], tmp_path / "one", bundle, device="cpu", threads=1)
     with pytest.raises(ValueError, match="at least 8"):
         run_cohort([("P0", samples[1][1])], tmp_path / "bad", bundle, device="cpu", threads=1)
+
+
+def test_panel_is_on_demand(tmp_path):
+    positions = _make_bundle(tmp_path / "bundle", ["chr21"], 400, [f"P{i}" for i in range(7)])
+    m = json.loads((tmp_path / "bundle" / "manifest.json").read_text())
+    m["files"]["panel.npz"]["on_demand"] = True
+    m["panel_samples"] = [f"P{i}" for i in range(7)]
+    (tmp_path / "bundle" / "manifest.json").write_text(json.dumps(m))
+    (tmp_path / "bundle" / "panel.npz").unlink()
+    bundle = Bundle(tmp_path / "bundle")  # loads fine without the panel
+    bundle.verify()
+    p = tmp_path / "S0_merged.cov"
+    _write_cov(p, positions, np.random.default_rng(0))
+    with pytest.raises(FileNotFoundError, match="reference panel"):
+        run_cohort([("S0", str(p))], tmp_path / "out", bundle, device="cpu", threads=1)

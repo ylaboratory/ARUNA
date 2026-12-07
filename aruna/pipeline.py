@@ -195,6 +195,8 @@ def run_cohort(samples, out_dir, bundle, *, panel=None, chromosomes=None,
     else:
         use_bundled = [s for s in bundle.panel_samples if s not in names]
         if use_bundled:
+            bundle._load_panel()  # fetch it now (once), before any work starts
+        if use_bundled:
             logger.info("Cohort has %d < %d samples: slices are completed with %d samples of the "
                         "bundled reference panel.", len(samples), sps, len(use_bundled))
     n_panel = len(use_panel) + len(use_bundled)

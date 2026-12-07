@@ -9,8 +9,9 @@ The bundle has two parts:
 * Downloadable files, hosted on HuggingFace: one checkpoint per autosome
   (``chr1.pth`` ... ``chr22.pth``) and the hg38 CpG reference
   (``hg38_cpg.npz``) in model repo ylab/ARUNA, and the reference panel
-  (``panel.npz``) in dataset repo ylab/encode_preprocessed. They are
-  cached in ``$ARUNA_HOME/<bundle name>`` (``~/.cache/aruna/...``) on first
+  (``panel.npz``) in dataset repo ylab/encode_preprocessed. Files marked
+  ``on_demand`` in the manifest (the panel) are only fetched when a run needs
+  them, i.e. for cohorts smaller than 8. Files are cached in ``$ARUNA_HOME/<bundle name>`` (``~/.cache/aruna/...``) on first
   use; ``--model-dir`` points at a local copy instead.
 
 A directory that holds its own manifest.json and config.yaml is treated as a self-contained bundle; the tests use this.
@@ -60,19 +61,26 @@ def _load_manifest(path):
     return json.loads((_resources_dir(Path(path)) / "manifest.json").read_text())
 
 
-def missing_files(path):
+def missing_files(path, on_demand=False):
+    """Files absent from ``path``; on-demand files (the panel) count only if ``on_demand``."""
     path = Path(path)
-    return [f for f in _load_manifest(path)["files"] if not (path / f).is_file()]
+    return [f for f, info in _load_manifest(path)["files"].items()
+            if (on_demand or not info.get("on_demand")) and not (path / f).is_file()]
 
 
-def download_bundle(dest):
-    """Download the bundle's missing files into ``dest`` and verify their checksums."""
+def download_bundle(dest, on_demand=False, only=None):
+    """
+    Download missing files into ``dest`` and verify their checksums. On-demand
+    files are included only if ``on_demand``; ``only`` restricts to given names.
+    """
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
     manifest = _load_manifest(dest)
     for fname, info in manifest["files"].items():
         target = dest / fname
-        if target.is_file():
+        if target.is_file() or (only is not None and fname not in only):
+            continue
+        if only is None and info.get("on_demand") and not on_demand:
             continue
         url = f"{manifest['sources'][info['source']].rstrip('/')}/{fname}"
         logger.info("Downloading %s", url)
@@ -92,8 +100,9 @@ def download_bundle(dest):
 class Bundle:
     """Read-only handle on a bundle: package resources + a directory of downloaded files."""
 
-    def __init__(self, path):
+    def __init__(self, path, download=False):
         self.path = Path(path).expanduser()
+        self._download = download  # may fetch on-demand files (the panel) into path
         res = _resources_dir(self.path)
         self.manifest = json.loads((res / "manifest.json").read_text())
         absent = missing_files(self.path)
@@ -103,8 +112,7 @@ class Bundle:
         with open(res / "config.yaml") as f:
             self.config = yaml.safe_load(f)
         self._cpg = np.load(self.path / "hg38_cpg.npz")
-        panel_path = self.path / "panel.npz"
-        self._panel = np.load(panel_path) if panel_path.is_file() else None
+        self._panel = None
 
     @property
     def chromosomes(self):
@@ -113,6 +121,8 @@ class Bundle:
     def verify(self):
         """Recompute checksums of all downloaded files; raises on mismatch."""
         for fname, info in self.manifest["files"].items():
+            if info.get("on_demand") and not (self.path / fname).is_file():
+                continue
             if _sha256(self.path / fname) != info["sha256"]:
                 raise RuntimeError(f"Checksum mismatch for {self.path / fname}")
 
@@ -124,12 +134,29 @@ class Bundle:
     @property
     def panel_samples(self):
         """Names of the bundled reference-panel samples (empty if none)."""
-        return [] if self._panel is None else [str(s) for s in self._panel["samples"]]
+        if "panel_samples" in self.manifest:
+            return list(self.manifest["panel_samples"])
+        return [str(s) for s in self._load_panel()["samples"]] if "panel.npz" in self.manifest["files"] else []
+
+    def _load_panel(self):
+        """Open panel.npz, downloading it first if it is missing and downloads are allowed."""
+        if self._panel is None:
+            path = self.path / "panel.npz"
+            if not path.is_file():
+                if not self._download:
+                    raise FileNotFoundError(
+                        f"The reference panel (needed for cohorts smaller than 8) is not in {self.path}. "
+                        "Run `aruna download --panel`, or pass your own files with --reference-panel.")
+                logger.info("Cohort has fewer than 8 samples: downloading the reference panel ...")
+                download_bundle(self.path, only=["panel.npz"])
+            self._panel = np.load(path)
+        return self._panel
 
     def panel_rows(self, chrom, samples):
         """Dense (len(samples), n_cpg) float32 betas of panel samples; NaN = unmeasured."""
         names = self.panel_samples
-        ptr, idx, val = (self._panel[f"{chrom}_{k}"] for k in ("ptr", "idx", "val"))
+        panel = self._load_panel()
+        ptr, idx, val = (panel[f"{chrom}_{k}"] for k in ("ptr", "idx", "val"))
         out = np.full((len(samples), self.cpg_positions(chrom).size), np.nan, dtype=np.float32)
         for r, name in enumerate(samples):
             j = names.index(name)
@@ -153,4 +180,4 @@ def resolve_bundle(model_dir=None, name=DEFAULT_BUNDLE, download=True):
             raise FileNotFoundError(
                 f"Pretrained files not found in {path}. Run `aruna download` or pass --model-dir.")
         download_bundle(path)
-    return Bundle(path)
+    return Bundle(path, download=download)

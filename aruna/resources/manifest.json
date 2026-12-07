@@ -149,7 +149,8 @@
     },
     "panel.npz": {
       "source": "dataset",
-      "sha256": "769773d6a17f1309c044e42955a016d25605fe321885ba858a35613f84c9b19b"
+      "sha256": "769773d6a17f1309c044e42955a016d25605fe321885ba858a35613f84c9b19b",
+      "on_demand": true
     }
   }
 }
