@@ -1,24 +1,27 @@
 """
 Build the ARUNA pretrained bundle that `aruna impute` consumes.
 
-Run this once (by the authors) to package the 22 per-chromosome checkpoints and
-the hg38 CpG reference into a directory that can be uploaded to the model host.
-End users do not need this script.
+Run this once (by the authors). End users do not need this script.
 
-Bundle layout
--------------
-    <out_dir>/
-        manifest.json      name, genome, chromosomes, sha256 of every file
+Outputs
+-------
+    <resources_dir>/       (default aruna/resources/, committed to the repository)
         config.yaml        architecture + inference settings shared by all chromosomes
-        chr1.pth ... chr22.pth
-        hg38_cpg.npz       one int64 array per chromosome: 0-based CpG starts
-        panel.npz          reference panel (optional, --panel): measured CpGs of the
-                           support samples used for cohorts smaller than 8, stored
-                           sparsely per chromosome as <chrom>_ptr / _idx / _val
+        hg38_cpg.npz       per chromosome, the 0-based CpG starts as uint32 gaps
+                           (positions = cumsum); this keeps the file small for git
+        manifest.json      chromosomes, panel samples, and for every file to download:
+                           its sha256 and which host it comes from
+
+    <out_dir>/             (uploaded to HuggingFace; also a ready-to-use local cache)
+        chr1.pth ... chr22.pth   -> model repo ylab/ARUNA
+        panel.npz                -> dataset repo ylab/encode_preprocessed
+                           reference panel (--panel): measured CpGs of the support
+                           samples used for cohorts smaller than 8, stored sparsely
+                           per chromosome as <chrom>_ptr / _idx / _val
 
 Each run dir must hold config.yaml and FoldAll.pth. Runs may differ in training
 settings, but must share the architecture and inference settings. Training-only
-settings are not shipped; the manifest records each chromosome's training run name.
+settings and run names are not shipped.
 
 Example
 -------
@@ -45,6 +48,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run from a check
 from aruna.io import read_bismark_cov, sample_name_from_path
 
 AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
+SOURCES = {
+    "model": "https://huggingface.co/ylab/ARUNA/resolve/main",
+    "dataset": "https://huggingface.co/datasets/ylab/encode_preprocessed/resolve/main",
+}
 # Config keys that determine the network and how inference is run. These must be
 # identical across chromosomes; training-only keys (learning rate, epochs, split,
 # early stopping, ...) may differ and are not shipped.
@@ -92,6 +99,7 @@ def main():
     ap.add_argument("--cpg-reference", required=True,
                     help="hg38 CpG table (parquet or csv) with columns seqname,start (0-based).")
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--resources-dir", default=str(Path(__file__).resolve().parents[1] / "aruna" / "resources"))
     ap.add_argument("--name", default="aruna-hg38-gtex-v1")
     ap.add_argument("--panel", nargs="+", metavar="COV",
                     help="Bismark merged-CpG files of the reference-panel samples.")
@@ -99,6 +107,13 @@ def main():
 
     out = Path(args.out_dir).expanduser()
     out.mkdir(parents=True, exist_ok=True)
+    res = Path(args.resources_dir).expanduser()
+    res.mkdir(parents=True, exist_ok=True)
+    # Older builds kept everything in one directory; a stale manifest there would
+    # make it look like a self-contained bundle.
+    for stale in ["manifest.json", "config.yaml", "hg38_cpg.npz"]:
+        if (out / stale).exists() and out != res:
+            (out / stale).unlink()
 
     # ---- checkpoints: exactly one run per autosome, identical configs ----
     runs = {}
@@ -128,7 +143,7 @@ def main():
         shutil.copyfile(runs[chrom] / "FoldAll.pth", out / f"{chrom}.pth")
         print(f"{chrom}: {runs[chrom].name}  (split={cfg.get('exp', {}).get('split')})")
 
-    with open(out / "config.yaml", "w") as f:
+    with open(res / "config.yaml", "w") as f:
         yaml.safe_dump(ref_cfg, f, sort_keys=False)
 
     # ---- hg38 CpG reference ----
@@ -140,7 +155,8 @@ def main():
         if starts.size == 0 or np.any(np.diff(starts) <= 0):
             raise ValueError(f"CpG starts for {chrom} are empty or not strictly increasing.")
         arrays[chrom] = starts
-    np.savez_compressed(out / "hg38_cpg.npz", **arrays)
+    np.savez_compressed(res / "hg38_cpg.npz",
+                        **{c: np.diff(a, prepend=0).astype(np.uint32) for c, a in arrays.items()})
 
     # ---- reference panel ----
     panel_names = []
@@ -161,21 +177,21 @@ def main():
         (out / "panel.npz").unlink()
 
     # ---- manifest ----
-    files = (["config.yaml", "hg38_cpg.npz"] + (["panel.npz"] if panel_names else [])
-             + [f"{c}.pth" for c in AUTOSOMES])
+    files = {f"{c}.pth": "model" for c in AUTOSOMES}
+    if panel_names:
+        files["panel.npz"] = "dataset"
     manifest = {
         "name": args.name,
         "genome": "hg38",
         "chromosomes": AUTOSOMES,
-        "training_runs": {c: runs[c].name for c in AUTOSOMES},
-        "training_splits": {c: load_run_config(runs[c] / "config.yaml").get("exp", {}).get("split")
-                            for c in AUTOSOMES},
+        "cpg_encoding": "delta",
         "panel_samples": panel_names,
-        "files": {name: sha256sum(out / name) for name in files},
+        "sources": SOURCES,
+        "files": {f: {"source": src, "sha256": sha256sum(out / f)} for f, src in files.items()},
     }
-    with open(out / "manifest.json", "w") as f:
+    with open(res / "manifest.json", "w") as f:
         json.dump(manifest, f, indent=2)
-    print(f"Bundle written to {out}")
+    print(f"Resources written to {res}; files to upload in {out}")
 
 
 if __name__ == "__main__":

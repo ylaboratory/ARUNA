@@ -1,17 +1,27 @@
 """
 Locate, download, verify and load the ARUNA pretrained bundle.
 
-A bundle is a directory holding one model checkpoint per autosome, a shared
-model config, and the hg38 CpG reference (see scripts/build_bundle.py).
-By default it lives in ``$ARUNA_HOME/<bundle name>`` (``~/.cache/aruna/...``)
-and is downloaded on first use; ``--model-dir`` points at a local copy instead.
+The bundle has two parts:
+
+* Resources shipped inside the package (``aruna/resources/``): the shared model
+  config (``config.yaml``), the hg38 CpG reference (``hg38_cpg.npz``) and
+  ``manifest.json``, which lists the downloadable files, where they are
+  hosted and their sha256 checksums.
+* Downloadable files, hosted on HuggingFace: one checkpoint per autosome
+  (``chr1.pth`` ... ``chr22.pth``, model repo ylab/ARUNA) and the reference
+  panel (``panel.npz``, dataset repo ylab/encode_preprocessed). They are
+  cached in ``$ARUNA_HOME/<bundle name>`` (``~/.cache/aruna/...``) on first
+  use; ``--model-dir`` points at a local copy instead.
+
+A directory that holds its own manifest.json (with config.yaml and
+hg38_cpg.npz) is treated as a self-contained bundle; the tests use this.
+See scripts/build_bundle.py for how bundles are made.
 """
 
 import hashlib
 import json
 import logging
 import os
-import shutil
 import tempfile
 import urllib.request
 from functools import lru_cache
@@ -27,12 +37,7 @@ logger = logging.getLogger(__name__)
 
 AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
 DEFAULT_BUNDLE = "aruna-hg38-gtex-v1"
-
-# Base URL per bundle; each file is fetched from f"{base}/{filename}".
-# TODO(authors): fill in once the hosting location (HF / Zenodo / GH release) is final.
-BUNDLE_URLS = {
-    DEFAULT_BUNDLE: None,
-}
+RESOURCES = Path(__file__).resolve().parent / "resources"
 
 
 def cache_root():
@@ -47,55 +52,59 @@ def _sha256(path, chunk=1 << 20):
     return h.hexdigest()
 
 
-def download_bundle(name=DEFAULT_BUNDLE, dest=None):
-    """Download every file of a bundle into ``dest`` and verify checksums."""
-    base = BUNDLE_URLS.get(name)
-    if not base:
-        raise RuntimeError(
-            f"No download location is configured for bundle '{name}'. "
-            "Download the bundle manually and pass its directory with --model-dir."
-        )
-    dest = Path(dest or cache_root() / name)
+def _resources_dir(path):
+    """A directory with its own manifest is self-contained; otherwise use the package's."""
+    return path if (path / "manifest.json").is_file() else RESOURCES
+
+
+def _load_manifest(path):
+    return json.loads((_resources_dir(Path(path)) / "manifest.json").read_text())
+
+
+def missing_files(path):
+    path = Path(path)
+    return [f for f in _load_manifest(path)["files"] if not (path / f).is_file()]
+
+
+def download_bundle(dest):
+    """Download the bundle's missing files into ``dest`` and verify their checksums."""
+    dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
-
-    def fetch(fname):
-        tmp = tempfile.NamedTemporaryFile(dir=dest, delete=False, suffix=".part")
-        tmp.close()
-        logger.info("Downloading %s ...", fname)
-        urllib.request.urlretrieve(f"{base.rstrip('/')}/{fname}", tmp.name)
-        return Path(tmp.name)
-
-    manifest_tmp = fetch("manifest.json")
-    manifest = json.loads(manifest_tmp.read_text())
-    for fname, expected in manifest["files"].items():
+    manifest = _load_manifest(dest)
+    for fname, info in manifest["files"].items():
         target = dest / fname
-        if target.is_file() and _sha256(target) == expected:
+        if target.is_file():
             continue
-        part = fetch(fname)
-        if _sha256(part) != expected:
-            part.unlink()
-            raise RuntimeError(f"Checksum mismatch for {fname}; download aborted.")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(part, target)
-    shutil.move(manifest_tmp, dest / "manifest.json")  # written last: marks bundle complete
+        url = f"{manifest['sources'][info['source']].rstrip('/')}/{fname}"
+        logger.info("Downloading %s", url)
+        fd, tmp = tempfile.mkstemp(dir=dest, prefix=f".{fname}.", suffix=".part")
+        os.close(fd)
+        try:
+            urllib.request.urlretrieve(url, tmp)
+            if _sha256(tmp) != info["sha256"]:
+                raise RuntimeError(f"Checksum mismatch for {fname} downloaded from {url}.")
+            os.replace(tmp, target)  # only complete, verified files get their final name
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
     return dest
 
 
 class Bundle:
-    """Read-only handle on a bundle directory."""
+    """Read-only handle on a bundle: package resources + a directory of downloaded files."""
 
     def __init__(self, path):
         self.path = Path(path).expanduser()
-        manifest_path = self.path / "manifest.json"
-        if not manifest_path.is_file():
-            raise FileNotFoundError(f"No manifest.json in {self.path}; not an ARUNA bundle.")
-        self.manifest = json.loads(manifest_path.read_text())
-        absent = [f for f in self.manifest["files"] if not (self.path / f).is_file()]
+        res = _resources_dir(self.path)
+        self.manifest = json.loads((res / "manifest.json").read_text())
+        absent = missing_files(self.path)
         if absent:
-            raise FileNotFoundError(f"Bundle {self.path} is incomplete; missing {absent}")
-        with open(self.path / "config.yaml") as f:
+            raise FileNotFoundError(f"Bundle {self.path} is incomplete; missing {absent}. "
+                                    "Run `aruna download` or pass --model-dir.")
+        with open(res / "config.yaml") as f:
             self.config = yaml.safe_load(f)
-        self._cpg = np.load(self.path / "hg38_cpg.npz")
+        self._cpg = np.load(res / "hg38_cpg.npz")
+        self._cpg_delta = self.manifest.get("cpg_encoding") == "delta"
         panel_path = self.path / "panel.npz"
         self._panel = np.load(panel_path) if panel_path.is_file() else None
 
@@ -104,15 +113,16 @@ class Bundle:
         return list(self.manifest["chromosomes"])
 
     def verify(self):
-        """Recompute checksums of all bundle files; raises on mismatch."""
-        for fname, expected in self.manifest["files"].items():
-            if _sha256(self.path / fname) != expected:
+        """Recompute checksums of all downloaded files; raises on mismatch."""
+        for fname, info in self.manifest["files"].items():
+            if _sha256(self.path / fname) != info["sha256"]:
                 raise RuntimeError(f"Checksum mismatch for {self.path / fname}")
 
     @lru_cache(maxsize=None)
     def cpg_positions(self, chrom):
         """Sorted 0-based starts of all hg38 CpGs on ``chrom`` (int64)."""
-        return self._cpg[chrom]
+        arr = self._cpg[chrom]
+        return np.cumsum(arr, dtype=np.int64) if self._cpg_delta else arr.astype(np.int64)
 
     @property
     def panel_samples(self):
@@ -137,14 +147,13 @@ class Bundle:
 
 
 def resolve_bundle(model_dir=None, name=DEFAULT_BUNDLE, download=True):
-    """Return a Bundle from ``model_dir``, the cache, or a fresh download."""
+    """Return a Bundle from ``model_dir``, or from the cache (downloading missing files)."""
     if model_dir:
         return Bundle(model_dir)
     path = cache_root() / name
-    if not (path / "manifest.json").is_file():
+    if missing_files(path):
         if not download:
             raise FileNotFoundError(
-                f"Bundle '{name}' not found in {path}. Run `aruna download` or pass --model-dir."
-            )
-        download_bundle(name, path)
+                f"Pretrained files not found in {path}. Run `aruna download` or pass --model-dir.")
+        download_bundle(path)
     return Bundle(path)

@@ -1,0 +1,152 @@
+{
+  "name": "aruna-hg38-gtex-v1",
+  "genome": "hg38",
+  "chromosomes": [
+    "chr1",
+    "chr2",
+    "chr3",
+    "chr4",
+    "chr5",
+    "chr6",
+    "chr7",
+    "chr8",
+    "chr9",
+    "chr10",
+    "chr11",
+    "chr12",
+    "chr13",
+    "chr14",
+    "chr15",
+    "chr16",
+    "chr17",
+    "chr18",
+    "chr19",
+    "chr20",
+    "chr21",
+    "chr22"
+  ],
+  "cpg_encoding": "delta",
+  "panel_samples": [
+    "ENCFF000LUN",
+    "ENCFF000LUP",
+    "ENCFF000LVE",
+    "ENCFF000LVF",
+    "ENCFF000LVJ",
+    "ENCFF000LVN",
+    "ENCFF000LVO",
+    "ENCFF000LVR",
+    "ENCFF000LVU",
+    "ENCFF000LVW",
+    "ENCFF000LVZ",
+    "ENCFF000LWE",
+    "ENCFF000LWS",
+    "ENCFF000LWT",
+    "ENCFF000LWW",
+    "ENCFF000LWY",
+    "ENCFF000MDB",
+    "ENCFF000MDH",
+    "ENCFF000MEO",
+    "ENCFF000MEP",
+    "ENCFF000MET",
+    "ENCFF000MMN",
+    "ENCFF000MMP"
+  ],
+  "sources": {
+    "model": "https://huggingface.co/ylab/ARUNA/resolve/main",
+    "dataset": "https://huggingface.co/datasets/ylab/encode_preprocessed/resolve/main"
+  },
+  "files": {
+    "chr1.pth": {
+      "source": "model",
+      "sha256": "75b333f68365000c407b4d83bafa4d05b40d5e3a2ff0117978c43b3776a1501c"
+    },
+    "chr2.pth": {
+      "source": "model",
+      "sha256": "d59d4528f24d5c7aff8cb5b1995e38b53b4c49ad3a210b6bdd3a74da9e8b73c7"
+    },
+    "chr3.pth": {
+      "source": "model",
+      "sha256": "7f30175a284bda8e4459febdb29f7703684453de6bd0b26d16a1da80f5242d15"
+    },
+    "chr4.pth": {
+      "source": "model",
+      "sha256": "633d57b5cc8cfdb5867c2b3b9b63f3ced08fd4b7dcde51c46f09b3f75b3411c8"
+    },
+    "chr5.pth": {
+      "source": "model",
+      "sha256": "aee3f6293fc4f5ed8311b6b654eaa9e3c3e2d34033afb4bb891070c024173cfe"
+    },
+    "chr6.pth": {
+      "source": "model",
+      "sha256": "d31de190a3c051d4a9f77422325c905a756ad07d8d77615eba833d22168c1edb"
+    },
+    "chr7.pth": {
+      "source": "model",
+      "sha256": "a8178ba395390116737eccae69182baaae93e93d3a220a382da80c960c570788"
+    },
+    "chr8.pth": {
+      "source": "model",
+      "sha256": "fea572413c2790c8036b1729850058f524800450f32e5c75b81ddafe343b00ee"
+    },
+    "chr9.pth": {
+      "source": "model",
+      "sha256": "f91ab5d96bbc324a81a2efff60f5e72f4f46e1ade443a736306a7efb18eff218"
+    },
+    "chr10.pth": {
+      "source": "model",
+      "sha256": "66702e9178b24aa95318df1098351b31f01572dd794c0fbd42af751d14d16b74"
+    },
+    "chr11.pth": {
+      "source": "model",
+      "sha256": "c2f1ef5a61a003751ba2f1867906e79fbc81b5414fc2ea2527c140dc5e294d9e"
+    },
+    "chr12.pth": {
+      "source": "model",
+      "sha256": "c9f736d7b1cad85a33044cf339cc24d90e3b4212c925d45dee329fe7b86df831"
+    },
+    "chr13.pth": {
+      "source": "model",
+      "sha256": "dfa44cff32eca9147cddd4c3b5eb4e14e9ee38fdc324ef94cf478ec12a18a465"
+    },
+    "chr14.pth": {
+      "source": "model",
+      "sha256": "d46ad87c2a405192c05992923dd551fc797bb30336075065a3779fcf428e4897"
+    },
+    "chr15.pth": {
+      "source": "model",
+      "sha256": "729bbed8c7d887909cee194eec008450333525e73667fc1bc5c74a9f7ba9fa94"
+    },
+    "chr16.pth": {
+      "source": "model",
+      "sha256": "5d2826e8fd56df0e4db69886d19f13cb1e579925685e3d7ea8ca47e6e654ba6a"
+    },
+    "chr17.pth": {
+      "source": "model",
+      "sha256": "2590a264fe9ddc217525e9c13c65a764c8f232328006c0cbe94ed5c87795d6f9"
+    },
+    "chr18.pth": {
+      "source": "model",
+      "sha256": "d0672db221b73acac1a573c11aa05fe27062e3c112c48877a06b54732dd0686c"
+    },
+    "chr19.pth": {
+      "source": "model",
+      "sha256": "62ad45e02aae8aec27eb4af31a855965b7bf4989d0fe9a6603d26c351cef6462"
+    },
+    "chr20.pth": {
+      "source": "model",
+      "sha256": "9398e0195a97e8c59f0b01a3c52b8a89719ba67126f6a5bd56b25a26884b402e"
+    },
+    "chr21.pth": {
+      "source": "model",
+      "sha256": "6c516160da6f07150ba7f39bd1228c704837cda9e73b78bcc58eed4512960f85"
+    },
+    "chr22.pth": {
+      "source": "model",
+      "sha256": "4d93808d31e104a954505dd781a13354c7aeb9f7433b2d4facb134624f3a848a"
+    },
+    "panel.npz": {
+      "source": "dataset",
+      "sha256": "769773d6a17f1309c044e42955a016d25605fe321885ba858a35613f84c9b19b"
+    }
+  }
+}

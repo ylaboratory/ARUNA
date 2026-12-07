@@ -137,8 +137,9 @@ def _make_bundle(path, chroms, n_cpg, panel_names=()):
     for c in chroms:
         torch.manual_seed(int(c[3:]))
         torch.save(DCAE_MSLICE(MODEL_CFG).state_dict(), path / f"{c}.pth")
-    files = ["config.yaml", "hg38_cpg.npz"] + extra + [f"{c}.pth" for c in chroms]
-    sha = {f: hashlib.sha256((path / f).read_bytes()).hexdigest() for f in files}
+    files = extra + [f"{c}.pth" for c in chroms]
+    sha = {f: {"source": "local", "sha256": hashlib.sha256((path / f).read_bytes()).hexdigest()}
+           for f in files}
     (path / "manifest.json").write_text(json.dumps({"name": "test", "chromosomes": chroms, "files": sha}))
     return positions
 

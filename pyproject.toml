@@ -30,5 +30,8 @@ Homepage = "https://github.com/ylaboratory/ARUNA"
 [tool.setuptools]
 packages = ["aruna"]
 
+[tool.setuptools.package-data]
+aruna = ["resources/*"]
+
 [tool.setuptools.dynamic]
 version = { attr = "aruna.__version__" }
