@@ -57,15 +57,17 @@ To rerun the paper notebooks, install the exact dependency versions used in the 
 aruna impute -i data/my_cohort/*.cov -o results/imputed/
 ```
 
-**Input.** One Bismark merged-CpG coverage file per sample, aligned to hg38. These are produced by `coverage2cytosine --merge_CpG --zero_based`; see `assets/` for the preprocessing pipeline. The six tab-separated columns are `chrom, start (0-based), end, methylation %, count methylated, count unmethylated`. Only chr1–chr22 are used; chrX/Y/M and unplaced scaffolds are ignored. Each sample is named after its file name up to the first `_`. To set names explicitly, pass `--input-list samples.tsv` with one `name<TAB>path` per line.
+**Input.** One Bismark merged-CpG coverage file per sample, aligned to hg38. These are produced by `coverage2cytosine --merge_CpG --zero_based`; see [Preprocessing FASTQ files](#preprocessing-fastq-files) for the exact pipelines used in the paper. The six tab-separated columns are `chrom, start (0-based), end, methylation %, count methylated, count unmethylated`. Only chr1–chr22 are used; chrX/Y/M and unplaced scaffolds are ignored. Each sample is named after its file name up to the first `_`. To set names explicitly, pass `--input-list samples.tsv` with one `name<TAB>path` per line.
 
-**At least 8 samples per run.** ARUNA imputes each sample in the context of other samples. Every 128-CpG patch of a target sample is stacked with patches from 7 other samples of the same cohort into a *slice*. This is repeated 5 times, and the predictions are averaged. This is exactly how the ENCODE RRBS samples in the paper were upscaled. A consequence is that imputations depend somewhat on which samples are in the cohort, so impute samples you want to compare in the same run.
+**Cohorts.** ARUNA imputes each sample in the context of other samples. Every 128-CpG patch of a target sample is stacked with patches from 7 other samples of the same cohort into a *slice*. This is repeated 5 times, and the predictions are averaged. This is exactly how the ENCODE RRBS samples in the paper were upscaled. A consequence is that imputations depend somewhat on which samples are in the cohort, so impute samples you want to compare in the same run.
+
+**Fewer than 8 samples.** Slices are then completed with a reference panel shipped with the models: the 23 ENCODE RRBS primary-tissue samples from the paper. Every slice uses all of your other samples plus randomly chosen panel samples. Panel samples only provide context; no output is written for them. To use your own panel instead, pass `--reference-panel` with their coverage files. With 8 or more samples, the panel is not used.
 
 **Output.** One `<sample>.aruna.bedGraph.gz` per sample covering every hg38 CpG on chr1–chr22, with columns `chrom, start (0-based), end, beta (0–1)`. Measured CpGs keep their measured value; all other CpGs get the ARUNA imputation.
 
-**Models.** On first use, `aruna impute` downloads the pretrained bundle (22 models and the hg38 CpG reference, ~300 MB) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the bundle ahead of time with `aruna download`.
+**Models.** On first use, `aruna impute` downloads the pretrained bundle (22 models, the hg38 CpG reference and the reference panel, ~420 MB) to `~/.cache/aruna`. Set `ARUNA_HOME` to change the location. To use a local copy, pass `--model-dir`, or fetch the bundle ahead of time with `aruna download`.
 
-Run `aruna impute --help` for all options, including `--chromosomes` to restrict the run, `--seed` for reproducible slice sampling, and `--reference-panel` to supply extra support samples for cohorts smaller than 8.
+Run `aruna impute --help` for all options, including `--chromosomes` to restrict the run, and `--seed` for reproducible slice sampling.
 
 ### Hardware and resource guidelines
 
@@ -92,13 +94,14 @@ Runtime grows linearly with the number of samples: about 20 seconds per sample p
 ```text
 ARUNA/
 ├── aruna/                  # Core model, data-processing code, and the `aruna` CLI
+├── assets/preprocessing/   # FASTQ -> coverage pipelines (WGBS PE/SE, RRBS)
 ├── checkpoints/            # Demonstration checkpoint used by the notebooks (chr21)
 ├── configs/                # Example configuration YAML files
 ├── data/
 │   ├── gtex_subset/        # Example GTEx WGBS input data (chr21 only)
 │   ├── metadata/           # Reference genome and RRBS metadata    
 ├── notebooks/              # Example notebooks 
-├── scripts/                # Notebook inference helpers; bundle builder for the pretrained models
+├── scripts/                # Notebook inference helpers; bundle builder (models + reference panel)
 ├── tests/                  # Tests for the `aruna` CLI (pytest)
 ├── results/                # Output storage
 ├── pyproject.toml
@@ -108,9 +111,17 @@ Large intermediate files and derived datasets are intentionally excluded from ve
 
 ## Data and Preprocessing
 
-### Bioinformatics pipeline
+### Preprocessing FASTQ files
 
-A reference WGBS preprocessing pipeline used to generate the input `.cov` files from FASTQ inputs is provided in: ```assets/bioinfopipe_pairedWGBS.sh```.
+`assets/preprocessing/` holds the pipelines used in the paper. Each one processes one sample from FASTQ to the strand-merged, 0-based coverage file that `aruna impute` reads:
+
+| Assay | Script | Steps |
+|---|---|---|
+| WGBS, paired-end | `wgbs_pe.sh -1 R1.fastq.gz -2 R2.fastq.gz -g GENOME -o OUT` | Trim Galore → Bismark → deduplicate → extractor (`--no_overlap --ignore_r2 2`) → `coverage2cytosine --merge_CpG --zero_based` |
+| WGBS, single-end | `wgbs_se.sh -i reads.fastq.gz -g GENOME -o OUT` | same, in single-end mode |
+| RRBS, single-end | `rrbs.sh -i reads.fastq.gz -g GENOME -o OUT` | Trim Galore `--rrbs` → Bismark → extractor → merge CpGs; **no deduplication** |
+
+`GENOME` is an hg38 folder prepared with `bismark_genome_preparation`. Run one script per sample; use `-h` for core options and `--keep-intermediates`. Tool versions used in the paper: Trim Galore 0.6.10, Cutadapt 4.6, Bismark 0.24.2, Bowtie 2 2.5.3, Samtools 1.19.2.
 
 
 ### Patch Creation

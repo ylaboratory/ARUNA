@@ -169,7 +169,8 @@ def run_cohort(samples, out_dir, bundle, *, panel=None, chromosomes=None,
     Impute a cohort and write one bedGraph per sample.
 
     samples  : list of (name, path); outputs are written for these
-    panel    : optional list of paths to reference-panel samples (support only)
+    panel    : optional list of paths to reference-panel samples (support only);
+               default for cohorts < 8 is the panel bundled with the models
     device   : see resolve_devices()
     threads  : CPU threads for reading, writing and (on CPU) inference
     tmp_dir  : where scratch files go (default: out_dir); needs ~0.4 GB per sample
@@ -182,15 +183,27 @@ def run_cohort(samples, out_dir, bundle, *, panel=None, chromosomes=None,
 
     cfg = bundle.config["data"]
     sps = cfg["sps"]
-    n_panel = len(panel or [])
-    if len(samples) < sps and len(samples) + n_panel < sps:
+    # Reference panel: only for cohorts smaller than sps. User-supplied files take
+    # precedence over the panel bundled with the models. Panel samples named like a
+    # cohort sample are dropped so that no sample supports its own imputation.
+    use_panel, use_bundled = [], []
+    if len(samples) >= sps:
+        if panel:
+            logger.info("Cohort has >= %d samples; reference panel not needed and ignored.", sps)
+    elif panel:
+        use_panel = [p for p in panel if Path(p).resolve() not in {Path(q).resolve() for _, q in samples}]
+    else:
+        use_bundled = [s for s in bundle.panel_samples if s not in names]
+        if use_bundled:
+            logger.info("Cohort has %d < %d samples: slices are completed with %d samples of the "
+                        "bundled reference panel.", len(samples), sps, len(use_bundled))
+    n_panel = len(use_panel) + len(use_bundled)
+    if len(samples) + n_panel < sps:
         raise ValueError(
             f"ARUNA needs at least {sps} samples per run; got {len(samples)}"
-            + (f" plus {n_panel} reference-panel samples." if n_panel else ".")
+            + (f" plus {n_panel} reference-panel samples." if n_panel else
+               " and no reference panel is available.")
         )
-    use_panel = list(panel) if (panel and len(samples) < sps) else []
-    if panel and not use_panel:
-        logger.info("Cohort has >= %d samples; reference panel not needed and ignored.", sps)
 
     chromosomes = chromosomes or bundle.chromosomes
     unknown = [c for c in chromosomes if c not in bundle.chromosomes]
@@ -202,7 +215,7 @@ def run_cohort(samples, out_dir, bundle, *, panel=None, chromosomes=None,
     threads = threads or min(8, os.cpu_count() or 1)
     sizes = {c: bundle.cpg_positions(c).size for c in chromosomes}
     paths = [p for _, p in samples] + use_panel
-    n_cohort, n_rows = len(samples), len(paths)
+    n_cohort, n_rows = len(samples), len(paths) + len(use_bundled)
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -222,16 +235,22 @@ def run_cohort(samples, out_dir, bundle, *, panel=None, chromosomes=None,
     try:
         # ---- 1. read
         logger.info("Reading %d samples (%d cohort + %d panel) with %d processes ...",
-                    n_rows, n_cohort, len(use_panel), min(threads, n_rows))
+                    n_rows, n_cohort, n_panel, min(threads, len(paths)))
         for chrom in chromosomes:
             np.lib.format.open_memmap(obs_dir / f"{chrom}.npy", mode="w+",
                                       dtype=np.float32, shape=(n_rows, sizes[chrom]))
         bundle_path = str(bundle.path)
-        with ProcessPoolExecutor(max_workers=min(threads, n_rows)) as pool:
+        with ProcessPoolExecutor(max_workers=min(threads, len(paths))) as pool:
             futures = [pool.submit(_read_worker, i, p, obs_dir, bundle_path, chromosomes)
                        for i, p in enumerate(paths)]
             for f in futures:
                 f.result()
+        if use_bundled:
+            for chrom in chromosomes:
+                arr = np.load(obs_dir / f"{chrom}.npy", mmap_mode="r+")
+                arr[len(paths):] = bundle.panel_rows(chrom, use_bundled)
+                arr.flush()
+                del arr
         logger.info("Inputs read in %.0fs", time.time() - t0)
 
         # ---- 2. impute

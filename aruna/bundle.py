@@ -96,6 +96,8 @@ class Bundle:
         with open(self.path / "config.yaml") as f:
             self.config = yaml.safe_load(f)
         self._cpg = np.load(self.path / "hg38_cpg.npz")
+        panel_path = self.path / "panel.npz"
+        self._panel = np.load(panel_path) if panel_path.is_file() else None
 
     @property
     def chromosomes(self):
@@ -111,6 +113,21 @@ class Bundle:
     def cpg_positions(self, chrom):
         """Sorted 0-based starts of all hg38 CpGs on ``chrom`` (int64)."""
         return self._cpg[chrom]
+
+    @property
+    def panel_samples(self):
+        """Names of the bundled reference-panel samples (empty if none)."""
+        return [] if self._panel is None else [str(s) for s in self._panel["samples"]]
+
+    def panel_rows(self, chrom, samples):
+        """Dense (len(samples), n_cpg) float32 betas of panel samples; NaN = unmeasured."""
+        names = self.panel_samples
+        ptr, idx, val = (self._panel[f"{chrom}_{k}"] for k in ("ptr", "idx", "val"))
+        out = np.full((len(samples), self.cpg_positions(chrom).size), np.nan, dtype=np.float32)
+        for r, name in enumerate(samples):
+            j = names.index(name)
+            out[r, idx[ptr[j]:ptr[j + 1]]] = val[ptr[j]:ptr[j + 1]]
+        return out
 
     def load_model(self, chrom, device="cpu"):
         model = DCAE_MSLICE(config=self.config["model"])

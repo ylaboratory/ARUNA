@@ -117,17 +117,27 @@ def test_bedgraph_formatting():
 
 # ---------------------------------------------------------------- end to end
 
-def _make_bundle(path, chroms, n_cpg):
+def _make_bundle(path, chroms, n_cpg, panel_names=()):
     path.mkdir()
     rng = np.random.default_rng(0)
     positions = {c: np.sort(rng.choice(10**6, n_cpg, replace=False)).astype(np.int64) for c in chroms}
     np.savez_compressed(path / "hg38_cpg.npz", **positions)
+    extra = []
+    if panel_names:
+        packed = {"samples": np.array(panel_names)}
+        for c in chroms:
+            idx = [np.flatnonzero(rng.random(n_cpg) < 0.3).astype(np.uint32) for _ in panel_names]
+            packed[f"{c}_ptr"] = np.concatenate([[0], np.cumsum([i.size for i in idx])])
+            packed[f"{c}_idx"] = np.concatenate(idx)
+            packed[f"{c}_val"] = rng.random(packed[f"{c}_idx"].size).astype(np.float32)
+        np.savez_compressed(path / "panel.npz", **packed)
+        extra = ["panel.npz"]
     with open(path / "config.yaml", "w") as f:
         yaml.safe_dump({"data": DATA_CFG, "model": MODEL_CFG}, f)
     for c in chroms:
         torch.manual_seed(int(c[3:]))
         torch.save(DCAE_MSLICE(MODEL_CFG).state_dict(), path / f"{c}.pth")
-    files = ["config.yaml", "hg38_cpg.npz"] + [f"{c}.pth" for c in chroms]
+    files = ["config.yaml", "hg38_cpg.npz"] + extra + [f"{c}.pth" for c in chroms]
     sha = {f: hashlib.sha256((path / f).read_bytes()).hexdigest() for f in files}
     (path / "manifest.json").write_text(json.dumps({"name": "test", "chromosomes": chroms, "files": sha}))
     return positions
@@ -202,3 +212,26 @@ def test_rejects_one_based_input(tmp_path):
     _write_cov(p, shifted, np.random.default_rng(0), extra_rows=False)
     with pytest.raises(ValueError, match="0-based"):
         read_bismark_cov(p, bundle.cpg_positions, ["chr21"])
+
+
+def test_small_cohort_uses_bundled_panel(tmp_path):
+    chroms = ["chr21"]
+    panel_names = [f"P{i}" for i in range(7)]
+    positions = _make_bundle(tmp_path / "bundle", chroms, 400, panel_names)
+    bundle = Bundle(tmp_path / "bundle")
+    assert bundle.panel_samples == panel_names
+    rows = bundle.panel_rows("chr21", ["P3", "P0"])
+    assert rows.shape == (2, 400) and np.isnan(rows).any() and not np.isnan(rows).all()
+
+    rng = np.random.default_rng(2)
+    samples = []
+    for name in ["S0", "P0"]:  # P0 shares a name with a panel sample -> P0 is dropped from the panel
+        p = tmp_path / f"{name}_merged.cov"
+        _write_cov(p, positions, rng)
+        samples.append((name, str(p)))
+    outs = run_cohort(samples, tmp_path / "out", bundle, device="cpu", threads=1)
+    assert [o.name for o in outs] == ["S0.aruna.bedGraph.gz", "P0.aruna.bedGraph.gz"]
+    # 2 cohort + 6 remaining panel samples = 8: enough. One sample alone needs all 7.
+    run_cohort(samples[:1], tmp_path / "one", bundle, device="cpu", threads=1)
+    with pytest.raises(ValueError, match="at least 8"):
+        run_cohort([("P0", samples[1][1])], tmp_path / "bad", bundle, device="cpu", threads=1)

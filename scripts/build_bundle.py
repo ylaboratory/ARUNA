@@ -12,6 +12,9 @@ Bundle layout
         config.yaml        architecture + inference settings shared by all chromosomes
         chr1.pth ... chr22.pth
         hg38_cpg.npz       one int64 array per chromosome: 0-based CpG starts
+        panel.npz          reference panel (optional, --panel): measured CpGs of the
+                           support samples used for cohorts smaller than 8, stored
+                           sparsely per chromosome as <chrom>_ptr / _idx / _val
         training_configs/  full training config per chromosome (provenance only)
 
 Each run dir must hold config.yaml and FoldAll.pth. Runs may differ in training
@@ -22,6 +25,7 @@ Example
     python scripts/build_bundle.py \
         --run-dirs models/*/ \
         --cpg-reference /path/to/hg38_cpg_py0idx.parquet \
+        --panel /path/to/encode_pt/RRBS/*/*merged_CpG_evidence.cov \
         --out-dir ~/.cache/aruna/aruna-hg38-gtex-v1
 """
 
@@ -30,11 +34,15 @@ import hashlib
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run from a checkout
+from aruna.io import read_bismark_cov, sample_name_from_path
 
 AUTOSOMES = [f"chr{i}" for i in range(1, 23)]
 # Config keys that determine the network and how inference is run. These must be
@@ -85,6 +93,8 @@ def main():
                     help="hg38 CpG table (parquet or csv) with columns seqname,start (0-based).")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--name", default="aruna-hg38-gtex-v1")
+    ap.add_argument("--panel", nargs="+", metavar="COV",
+                    help="Bismark merged-CpG files of the reference-panel samples.")
     args = ap.parse_args()
 
     out = Path(args.out_dir).expanduser()
@@ -134,8 +144,27 @@ def main():
         arrays[chrom] = starts
     np.savez_compressed(out / "hg38_cpg.npz", **arrays)
 
+    # ---- reference panel ----
+    panel_names = []
+    if args.panel:
+        panel_names = [sample_name_from_path(p) for p in args.panel]
+        if len(set(panel_names)) != len(panel_names):
+            raise ValueError(f"Duplicate panel sample names: {panel_names}")
+        per_sample = [read_bismark_cov(p, arrays.__getitem__, AUTOSOMES) for p in args.panel]
+        packed = {"samples": np.array(panel_names)}
+        for chrom in AUTOSOMES:
+            idx = [np.flatnonzero(~np.isnan(d[chrom])).astype(np.uint32) for d in per_sample]
+            packed[f"{chrom}_ptr"] = np.concatenate([[0], np.cumsum([i.size for i in idx])]).astype(np.int64)
+            packed[f"{chrom}_idx"] = np.concatenate(idx)
+            packed[f"{chrom}_val"] = np.concatenate([d[chrom][i] for d, i in zip(per_sample, idx)])
+        np.savez_compressed(out / "panel.npz", **packed)
+        print(f"Reference panel: {len(panel_names)} samples")
+    elif (out / "panel.npz").exists():
+        (out / "panel.npz").unlink()
+
     # ---- manifest ----
-    files = (["config.yaml", "hg38_cpg.npz"] + [f"{c}.pth" for c in AUTOSOMES]
+    files = (["config.yaml", "hg38_cpg.npz"] + (["panel.npz"] if panel_names else [])
+             + [f"{c}.pth" for c in AUTOSOMES]
              + [f"training_configs/{c}.yaml" for c in AUTOSOMES])
     manifest = {
         "name": args.name,
@@ -144,6 +173,7 @@ def main():
         "training_runs": {c: runs[c].name for c in AUTOSOMES},
         "training_splits": {c: load_run_config(runs[c] / "config.yaml").get("exp", {}).get("split")
                             for c in AUTOSOMES},
+        "panel_samples": panel_names,
         "files": {name: sha256sum(out / name) for name in files},
     }
     with open(out / "manifest.json", "w") as f:

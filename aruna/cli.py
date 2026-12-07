@@ -1,7 +1,7 @@
 """
 Command-line interface.
 
-    aruna impute -i s1.cov s2.cov ... -o out/      # impute a cohort (>= 8 samples)
+    aruna impute -i s1.cov s2.cov ... -o out/      # impute a cohort
     aruna impute --input-list samples.tsv -o out/
     aruna download                                 # fetch pretrained models + reference
 """
@@ -57,7 +57,8 @@ def build_parser():
         description=(
             "Impute every hg38 CpG on chr1-chr22 for each input sample. Inputs are "
             "Bismark merged-CpG coverage files (coverage2cytosine --merge_CpG --zero_based). "
-            "At least 8 samples are needed per run: slices are built from the cohort. "
+            "Slices are built from the cohort; with fewer than 8 samples they are completed "
+            "with the reference panel shipped with the models (ENCODE RRBS). "
             "Measured CpGs keep their measured value in the output."
         ),
     )
@@ -68,7 +69,8 @@ def build_parser():
     imp.add_argument("-o", "--output-dir", required=True,
                      help="Writes <sample>.aruna.bedGraph.gz per sample.")
     imp.add_argument("--reference-panel", nargs="+", metavar="COV",
-                     help="Extra samples used only as slice support when the cohort has fewer than 8 samples.")
+                     help="Use these coverage files instead of the bundled reference panel to complete "
+                          "slices when the cohort has fewer than 8 samples (support only; no output).")
     imp.add_argument("--model-dir", help="Local bundle directory (default: download to $ARUNA_HOME).")
     imp.add_argument("--chromosomes", nargs="+", metavar="CHR", help="Subset of chr1-chr22 (default: all).")
     imp.add_argument("--device", default="auto",
