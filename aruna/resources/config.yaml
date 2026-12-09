@@ -1,0 +1,41 @@
+model:
+  arch: dcae
+  posn_embed: type1_concat
+  stem_dict: null
+  kernel_sizes:
+  - 5
+  - 5
+  - 5
+  - 5
+  - 5
+  out_channels:
+  - 32
+  - 64
+  - 128
+  - 128
+  - 256
+  strides:
+  - - 1
+    - 1
+  - - 1
+    - 1
+  - - 2
+    - 2
+  - - 2
+    - 2
+  - - 2
+    - 2
+  activation: relu
+  last_activation: sigmoid
+  enc_last_activation: true
+  stem_activation: null
+  use_bnorm: false
+  stem_bnorm: null
+data:
+  kind: mpatch
+  num_cpgs: 128
+  feat_type: betas
+  nan_sub: 0.5
+  apply_noise: false
+  sps: 8
+  test_spp: 5
