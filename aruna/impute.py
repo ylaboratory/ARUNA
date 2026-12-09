@@ -1,19 +1,13 @@
 """
-Cohort-mode ARUNA imputation (the setting used for ENCODE RRBS in the paper).
+ARUNA imputation of a cohort, one chromosome at a time.
 
 For each target sample and each 128-CpG patch, a slice is built with the target
 in row 0 and ``sps - 1`` supporting rows drawn from the input cohort. This is
 repeated ``spp`` times with fresh supporting rows, and the row-0 predictions are
 averaged. No ground truth or simulated masking is involved: the sparse input is
-fed to the model as-is.
-
-This mirrors the paper's inference code:
-  * slice sampling  - MSliceCentricDatasetReduced (supporting rows drawn with
-                      replacement from all cohort samples, target included)
-  * reference panel - MSliceCentricDatasetReducedSpecial (used only when the
-                      cohort has fewer than ``sps`` samples)
-  * preprocessing   - NaN -> nan_sub, last patch zero-padded, type-1 positional
-                      embedding with padded positions set to -1
+fed to the model as-is. Missing values are set to ``nan_sub``, the last patch is
+zero-padded, and padded positions get position -1 in the positional embedding.
+Cohorts smaller than ``sps`` are completed with reference-panel samples.
 """
 
 import logging
@@ -26,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def type1_positional_embedding(positions):
     """
-    Sinusoidal CpG-position embedding (paper "type1"), vectorised over patches.
+    Sinusoidal CpG-position embedding ("type1"), vectorised over patches.
 
     positions : (n_patches, L) int array of CpG starts, -1 for padding.
     Returns (n_patches, L) float32. Even dims use cos, odd dims use sin, with
@@ -66,7 +60,7 @@ def draw_support(target, n_cohort, n_panel, n_patches, n_support, rng):
     shape (n_patches, n_support). Indices >= n_cohort refer to panel samples.
 
     n_cohort >= n_support + 1: draw with replacement from the whole cohort
-                               (target included), as in the paper's ENCODE run.
+                               (target included).
     otherwise:                 all other cohort samples, then fill the remaining
                                rows from the panel without replacement.
     """

@@ -1,5 +1,5 @@
 """
-End-to-end driver: Bismark coverage files in, imputed bedGraphs out.
+Impute a cohort of Bismark coverage files and write one bedGraph per sample.
 
 Three stages, designed so peak RAM depends on (cohort size x largest
 chromosome), not on (cohort size x genome):

@@ -33,8 +33,8 @@ MODEL_CFG = {
 DATA_CFG = {"sps": 8, "test_spp": 2, "num_cpgs": 128, "nan_sub": 0.5}
 
 
-def _paper_type1_pe(posns, num_cpgs):
-    """Reference implementation copied from aruna.model_utils.compute_type1_pe."""
+def _training_type1_pe(posns, num_cpgs):
+    """The embedding used in training (aruna.model_utils.compute_type1_pe), per patch."""
     vec = np.zeros(num_cpgs)
     idx = np.arange(1, num_cpgs + 1)
     w = 10000 ** (2 * idx / num_cpgs)
@@ -47,11 +47,11 @@ def _paper_type1_pe(posns, num_cpgs):
     return vec
 
 
-def test_positional_embedding_matches_paper():
+def test_positional_embedding_matches_training():
     starts = np.sort(np.random.default_rng(0).choice(10**8, 300, replace=False))
     ours = type1_positional_embedding(patch_positions(starts, 128))
     for p in range(ours.shape[0]):
-        ref = _paper_type1_pe(starts[p * 128:(p + 1) * 128], 128)
+        ref = _training_type1_pe(starts[p * 128:(p + 1) * 128], 128)
         np.testing.assert_allclose(ours[p], ref, rtol=1e-6, atol=1e-6)
 
 

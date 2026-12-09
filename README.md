@@ -11,7 +11,7 @@ Whole-genome bisulfite sequencing (WGBS) provides near-comprehensive, base-resol
 **ARUNA** is a self-supervised denoising convolutional autoencoder designed to *upscale sparse, sequencing-based methylomes to whole-genome resolution*. ARUNA operates on **methylation slices**: spatially stacked genomic windows that preserve local CpG correlation and cross-sample structure, allowing it to generalize across assays, donors, tissues, and datasets.
 
 This repository provides:
-1. The `aruna` command-line tool: Bismark CpG coverage files in, genome-wide imputed bedGraphs out.
+1. The `aruna` command-line tool, which imputes genome-wide methylation from Bismark CpG coverage files.
 2. Pretrained ARUNA models for every autosome (chr1–chr22, hg38), trained on GTEx WGBS.
 3. Core ARUNA model and data-processing code, with example notebooks for data preparation, inference, and training.
 4. Precomputed example datasets (GTEx chr21 subset).
@@ -25,11 +25,12 @@ This repository provides:
 - [Pretrained models and data](#pretrained-models-and-data)
 - [Repository Structure](#repository-structure)
 - [Data and Preprocessing](#data-and-preprocessing)
+  - [Preprocessing FASTQ files](#preprocessing-fastq-files)
 - [Running the Examples](#running-the-examples)
   - [Data creation](#data-creation)
   - [Inference with a Pretrained Model](#inference-with-a-pretrained-model)
   - [Training a Model](#training-a-model)
-- [Notes on Reproducibility](#notes-on-reproducibility)
+- [Reproducibility Notes](#reproducibility-notes)
 - [Citation](#citation)
 
 ---
@@ -60,7 +61,7 @@ aruna impute -i data/my_cohort/*.cov -o results/imputed/
 
 **Input.** One Bismark merged-CpG coverage file per sample, aligned to hg38. These are produced by `coverage2cytosine --merge_CpG --zero_based`; see [Preprocessing FASTQ files](#preprocessing-fastq-files) for the exact pipelines used in the paper. The six tab-separated columns are `chrom, start (0-based), end, methylation %, count methylated, count unmethylated`. Only chr1–chr22 are used; chrX/Y/M and unplaced scaffolds are ignored. Each sample is named after its file name up to the first `_`. To set names explicitly, pass `--input-list samples.tsv` with one `name<TAB>path` per line.
 
-**Cohorts.** ARUNA imputes each sample in the context of other samples. Every 128-CpG patch of a target sample is stacked with patches from 7 other samples of the same cohort into a *slice*. This is repeated 5 times, and the predictions are averaged. This is exactly how the ENCODE RRBS samples in the paper were upscaled. A consequence is that imputations depend somewhat on which samples are in the cohort, so impute samples you want to compare in the same run.
+**Cohorts.** ARUNA imputes each sample in the context of other samples. Every 128-CpG patch of a target sample is stacked with patches from 7 other samples of the same cohort into a *slice*. This is repeated 5 times, and the predictions are averaged. As a result, imputations depend somewhat on which samples are in the cohort, so impute samples you want to compare in the same run.
 
 **Fewer than 8 samples.** Slices are then completed with a reference panel shipped with the models: the 23 ENCODE RRBS primary-tissue samples from the paper. Every slice uses all of your other samples plus randomly chosen panel samples. Panel samples only provide context; no output is written for them. The panel is downloaded the first time a run needs it. To use your own panel instead, pass `--reference-panel` with their coverage files. With 8 or more samples, the panel is not used.
 
@@ -86,24 +87,14 @@ On machines without internet access, run `aruna download` (add `--panel` for the
 
 ### Hardware and resource guidelines
 
-| Resource | Minimum | Scales with | Notes |
-|---|---|---|---|
-| RAM | 8 GB | ~5.5 GB + 0.03 GB per sample | 16 GB is enough for a few hundred samples. |
-| GPU | any CUDA GPU with 4 GB | ~3 GB per GPU, almost independent of cohort size | Optional, but CPU-only runs are ~13x slower. |
-| CPU threads | 4 | `--threads` (default: min(8, #cores)) | Used to read inputs, write outputs, and for inference on CPU. |
-| Disk | 316 MB for the models (437 MB with the panel), plus ~0.4 GB per sample | ~0.27 GB of output + ~0.11 GB of scratch per sample | Scratch goes to the output directory unless you pass `--tmp-dir`; it is deleted at the end of the run. |
+- **RAM:** 8 GB is enough for most cohorts (about 5.5 GB plus 0.03 GB per sample).
+- **GPU:** optional; any CUDA GPU with at least 4 GB of memory. CPU-only runs work but are about 13 times slower.
+- **CPU threads:** set with `--threads` (default: up to 8).
+- **Disk:** 316 MB for the models (437 MB with the panel), plus about 0.4 GB per sample for outputs and temporary files. Temporary files go in the output directory unless you pass `--tmp-dir`, and are deleted when the run ends.
 
-**Choosing devices.** By default ARUNA uses the first GPU, or the CPU if none is visible. Pass `--device cuda:1` to use another GPU, `--device cuda:0,cuda:1` or `--device all` to split chromosomes across several GPUs, or `--device cpu`. Results are identical whatever devices you use. If GPU memory is tight, lower `--batch-size` (default 1024).
+**Choosing devices.** By default ARUNA uses the first GPU, or the CPU if none is visible. Pass `--device cuda:1` to use another GPU, `--device cuda:0,cuda:1` or `--device all` to split chromosomes across several GPUs, or `--device cpu`. The number of GPUs does not change the results. If GPU memory is tight, lower `--batch-size` (default 1024).
 
-**Measured runtimes** (ENCODE RRBS samples, genome-wide, NVIDIA A100 40 GB, `--threads 8`):
-
-| Setup | 8 samples | 23 samples | 46 samples | Peak RAM |
-|---|---|---|---|---|
-| 1 GPU | 3 min | 8 min | 15 min | 5.6 / 6.0 / 6.7 GB |
-| 2 GPUs | – | 4.5 min | – | 5.9 GB |
-| CPU only, 16 threads (extrapolated from chr21) | – | ~3 h | – | – |
-
-Runtime grows linearly with the number of samples: about 20 seconds per sample per GPU.
+**Runtime.** On one NVIDIA A100 GPU, a genome-wide run takes about 20 seconds per sample: 3 minutes for 8 samples, 8 minutes for 23 and 15 minutes for 46.
 
 ## Repository Structure
 ```text
@@ -128,15 +119,15 @@ Large intermediate files and derived datasets are intentionally excluded from ve
 
 ### Preprocessing FASTQ files
 
-`assets/preprocessing/` holds the pipelines used in the paper. Each one processes one sample from FASTQ to the strand-merged, 0-based coverage file that `aruna impute` reads:
+`assets/preprocessing/` holds the pipelines used in the paper (Trim Galore, Bismark, `coverage2cytosine --merge_CpG --zero_based`). Each one takes one sample's FASTQ files and writes the coverage file that `aruna impute` reads:
 
-| Assay | Script | Steps |
-|---|---|---|
-| WGBS, paired-end | `wgbs_pe.sh -1 R1.fastq.gz -2 R2.fastq.gz -g GENOME -o OUT` | Trim Galore → Bismark → deduplicate → extractor (`--no_overlap --ignore_r2 2`) → `coverage2cytosine --merge_CpG --zero_based` |
-| WGBS, single-end | `wgbs_se.sh -i reads.fastq.gz -g GENOME -o OUT` | same, in single-end mode |
-| RRBS, single-end | `rrbs.sh -i reads.fastq.gz -g GENOME -o OUT` | Trim Galore `--rrbs` → Bismark → extractor → merge CpGs; **no deduplication** |
+```bash
+assets/preprocessing/wgbs_pe.sh -1 R1.fastq.gz -2 R2.fastq.gz -g GENOME -o OUT   # paired-end WGBS
+assets/preprocessing/wgbs_se.sh -i reads.fastq.gz -g GENOME -o OUT               # single-end WGBS
+assets/preprocessing/rrbs.sh    -i reads.fastq.gz -g GENOME -o OUT               # single-end RRBS (not deduplicated)
+```
 
-`GENOME` is an hg38 folder prepared with `bismark_genome_preparation`. Run one script per sample; use `-h` for core options and `--keep-intermediates`. Tool versions used in the paper: Trim Galore 0.6.10, Cutadapt 4.6, Bismark 0.24.2, Bowtie 2 2.5.3, Samtools 1.19.2.
+`GENOME` is an hg38 folder prepared with `bismark_genome_preparation`. Run `-h` on a script for its options. Tool versions used in the paper: Trim Galore 0.6.10, Cutadapt 4.6, Bismark 0.24.2, Bowtie 2 2.5.3, Samtools 1.19.2.
 
 
 ### Patch Creation
