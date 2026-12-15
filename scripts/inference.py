@@ -11,7 +11,7 @@ from torch.utils.data import DataLoader
 from aruna.process_dataset import get_cc_gt
 from aruna.data_utils import get_mslice_dataset
 from aruna.evaluations import process_seq
-from aruna.model_engine import valid_step_mslice
+from aruna.model_engine import valid_step
 from aruna.evaluations import collate_mslices
 
 
@@ -142,7 +142,7 @@ def run_mslice_inference(test_data, model_path,
 
     # 4-step processing
     # 1: Run inference on incomplete sequences
-    val_res = valid_step_mslice(model, valloader, 
+    val_res = valid_step(model, valloader, 
                                 loss_fn, device)
     # 2: combine patches (but use top patch per slice only), add a spp_idx
     all_collated_data = collate_mslices(val_res, 

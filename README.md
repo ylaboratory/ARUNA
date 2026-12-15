@@ -51,7 +51,7 @@ conda activate aruna
 pip install -e .
 ```
 
-To rerun the paper notebooks, install the exact dependency versions used in the paper with `pip install -r requirements.txt`. The notebooks assume they are run from the repository root.
+To rerun the paper notebooks, install the exact dependency versions used in the paper with `pip install -r requirements.txt`. You also need Jupyter (`pip install notebook`). The notebooks assume they are run from the repository root.
 
 ## Quick Start: Imputing Your Own Samples
 
