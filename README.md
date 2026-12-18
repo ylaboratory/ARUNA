@@ -1,4 +1,4 @@
-<img src="assets/aruna_logo.png" alt="ARUNA icon" width="150" height="150"/>
+<img src="https://raw.githubusercontent.com/ylaboratory/ARUNA/master/assets/aruna_logo.png" alt="ARUNA icon" width="150" height="150"/>
 
 
 **ARUNA**: Slice-based self-supervised imputation enables upscaling of sequencing-based DNA methylation assays
@@ -37,21 +37,30 @@ This repository provides:
 
 ## Installation
 
+ARUNA needs Python 3.9 or newer. We recommend a fresh environment:
 
 ```bash
-# Clone the repository:
-git clone https://github.com/ylaboratory/ARUNA.git
-cd ARUNA
-
-# Create and activate a Python environment (Python ≥ 3.9 recommended):
 conda create -n aruna python=3.11
 conda activate aruna
 
-# Install ARUNA and the `aruna` command:
-pip install -e .
+pip install aruna
 ```
 
-To rerun the paper notebooks, install the exact dependency versions used in the paper with `pip install -r requirements.txt`. You also need Jupyter (`pip install notebook`). The notebooks assume they are run from the repository root.
+This installs the `aruna` command, which is all you need to impute your own samples.
+
+### Running the paper notebooks
+
+The notebooks, example data, training code and FASTQ preprocessing scripts are only in the [GitHub repository](https://github.com/ylaboratory/ARUNA), not in the pip package. To use them, install from a clone:
+
+```bash
+git clone https://github.com/ylaboratory/ARUNA.git
+cd ARUNA
+pip install -e .
+pip install -r requirements.txt   # exact dependency versions used in the paper
+pip install notebook              # Jupyter
+```
+
+The notebooks assume they are run from the repository root. Run `notebooks/data_prep.ipynb` first; the other two use its output.
 
 ## Quick Start: Imputing Your Own Samples
 
@@ -99,7 +108,8 @@ On machines without internet access, run `aruna download` (add `--panel` for the
 ## Repository Structure
 ```text
 ARUNA/
-├── aruna/                  # Core model, data-processing code, and the `aruna` CLI
+├── aruna/                  # The pip package: model and the `aruna` CLI
+├── aruna_paper/            # Data preparation, training and evaluation code used by the notebooks
 ├── assets/preprocessing/   # FASTQ -> coverage pipelines (WGBS PE/SE, RRBS)
 ├── checkpoints/            # Demonstration checkpoint used by the notebooks (chr21)
 ├── configs/                # Example configuration YAML files
@@ -119,7 +129,7 @@ Large intermediate files and derived datasets are intentionally excluded from ve
 
 ### Preprocessing FASTQ files
 
-`assets/preprocessing/` holds the pipelines used in the paper (Trim Galore, Bismark, `coverage2cytosine --merge_CpG --zero_based`). Each one takes one sample's FASTQ files and writes the coverage file that `aruna impute` reads:
+[`assets/preprocessing/`](https://github.com/ylaboratory/ARUNA/tree/master/assets/preprocessing) in the GitHub repository holds the pipelines used in the paper (Trim Galore, Bismark, `coverage2cytosine --merge_CpG --zero_based`). Each one takes one sample's FASTQ files and writes the coverage file that `aruna impute` reads:
 
 ```bash
 assets/preprocessing/wgbs_pe.sh -1 R1.fastq.gz -2 R2.fastq.gz -g GENOME -o OUT   # paired-end WGBS
@@ -169,8 +179,8 @@ The subsequent step converts sample-wise methylation files into chrom-centric an
 
 Relevant code:
 
-- ```aruna/process_dataset.py```
-- ```aruna/patch_metadata.py```
+- ```aruna_paper/process_dataset.py```
+- ```aruna_paper/patch_metadata.py```
 
 Example notebook: `notebooks/data_prep.ipynb`
 
