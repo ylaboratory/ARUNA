@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # newer images have no Python 3.9
     strategy:
       fail-fast: false
       matrix:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
       - run: pip install ".[test]"
       # Run outside the checkout so the installed package is what gets tested.
       - run: cp tests/test_tool.py "$RUNNER_TEMP" && cd "$RUNNER_TEMP" && pytest -q test_tool.py
