@@ -9,7 +9,7 @@ description = "Slice-based self-supervised imputation to upscale sparse DNA meth
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
-authors = [{ name = "Janmajay Singh" }, { name = "Yao Lab" }]
+authors = [{ name = "Janmajay Singh" }]
 keywords = ["DNA methylation", "RRBS", "WGBS", "imputation", "epigenomics", "bioinformatics", "deep learning"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
