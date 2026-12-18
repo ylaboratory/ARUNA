@@ -32,10 +32,10 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
-from aruna.patch_utils import get_patch_data
-from aruna.read_utils import get_processed_df
-from aruna.noise_simulators import get_sim_mask
-from aruna.patch_metadata import get_mPatchPosn_metadata
+from aruna_paper.patch_utils import get_patch_data
+from aruna_paper.read_utils import get_processed_df
+from aruna_paper.noise_simulators import get_sim_mask
+from aruna_paper.patch_metadata import get_mPatchPosn_metadata
 
 from tqdm import tqdm
 import warnings

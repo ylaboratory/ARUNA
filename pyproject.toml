@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,18 @@ name = "aruna"
 dynamic = ["version"]
 description = "Slice-based self-supervised imputation to upscale sparse DNA methylomes (RRBS) to whole-genome resolution."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Janmajay Singh" }, { name = "Yao Lab" }]
+keywords = ["DNA methylation", "RRBS", "WGBS", "imputation", "epigenomics", "bioinformatics", "deep learning"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
 requires-python = ">=3.9"
 dependencies = [
     "numpy>=1.24",
@@ -17,8 +28,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Extra packages for the paper notebooks (data prep, training, evaluation).
-paper = ["scipy", "scikit-learn", "tqdm", "matplotlib", "seaborn"]
 test = ["pytest"]
 
 [project.scripts]
@@ -26,6 +35,8 @@ aruna = "aruna.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/ylaboratory/ARUNA"
+Issues = "https://github.com/ylaboratory/ARUNA/issues"
+"Pretrained models" = "https://huggingface.co/ylab/ARUNA"
 
 [tool.setuptools]
 packages = ["aruna"]

@@ -2,11 +2,11 @@ import os
 import csv
 import torch
 import numpy as np
-from model_utils import mvalTobeta
+from aruna_paper.model_utils import mvalTobeta
 from collections import defaultdict
-from process_dataset import get_cc_gt
+from aruna_paper.process_dataset import get_cc_gt
 from sklearn.metrics import mean_squared_error, r2_score
-from evaluations import process_seq, eval_sampwise_quant
+from aruna_paper.evaluations import process_seq, eval_sampwise_quant
 
 
 

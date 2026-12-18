@@ -3,7 +3,7 @@ import logging
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from aruna.patch_metadata import get_mPatchPosn_metadata
+from aruna_paper.patch_metadata import get_mPatchPosn_metadata
 
 logger = logging.getLogger(__name__)
 

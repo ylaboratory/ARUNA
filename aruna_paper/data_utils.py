@@ -1,6 +1,6 @@
-from aruna.process_dataset import get_pc_gt, get_pc_noisy
-from aruna.data_engine import ReplaceNaN, AddNoise, ToTensor, ToMValue
-from aruna.data_engine import MSliceCentricDataset
+from aruna_paper.process_dataset import get_pc_gt, get_pc_noisy
+from aruna_paper.data_engine import ReplaceNaN, AddNoise, ToTensor, ToMValue
+from aruna_paper.data_engine import MSliceCentricDataset
 
 
 

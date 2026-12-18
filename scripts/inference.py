@@ -6,13 +6,13 @@ import pandas as pd
 import torch.nn as nn
 from collections import defaultdict
 from aruna.models import DCAE_MSLICE
-from aruna.model_utils import get_peObj
+from aruna_paper.model_utils import get_peObj
 from torch.utils.data import DataLoader
-from aruna.process_dataset import get_cc_gt
-from aruna.data_utils import get_mslice_dataset
-from aruna.evaluations import process_seq
-from aruna.model_engine import valid_step
-from aruna.evaluations import collate_mslices
+from aruna_paper.process_dataset import get_cc_gt
+from aruna_paper.data_utils import get_mslice_dataset
+from aruna_paper.evaluations import process_seq
+from aruna_paper.model_engine import valid_step
+from aruna_paper.evaluations import collate_mslices
 
 
 ### ----- INFERENCE HELPERS ----- ###

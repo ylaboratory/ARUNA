@@ -34,7 +34,7 @@ DATA_CFG = {"sps": 8, "test_spp": 2, "num_cpgs": 128, "nan_sub": 0.5}
 
 
 def _training_type1_pe(posns, num_cpgs):
-    """The embedding used in training (aruna.model_utils.compute_type1_pe), per patch."""
+    """The embedding used in training (aruna_paper.model_utils.compute_type1_pe), per patch."""
     vec = np.zeros(num_cpgs)
     idx = np.arange(1, num_cpgs + 1)
     w = 10000 ** (2 * idx / num_cpgs)
